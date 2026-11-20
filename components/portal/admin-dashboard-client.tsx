@@ -17,6 +17,7 @@ import { EnrollmentDistributionChart, type EnrollmentSlice } from "@/components/
 import { ActivityLedger } from "@/components/portal/dashboard/activity-ledger";
 import { ShortcutCards } from "@/components/portal/dashboard/shortcut-cards";
 import { useLiveClock } from "@/components/portal/dashboard/use-live-clock";
+import { useI18n } from "@/lib/i18n/locale-provider";
 import {
   getFinanceDashboard,
   listFinanceExpenses,
@@ -84,6 +85,7 @@ export function AdminDashboardClient({
   initialStaff: ApiStaffDirectoryMember[];
   initialError: string;
 }) {
+  const { t } = useI18n();
   const [stats, setStats] = useState(initialStats);
   const [payments, setPayments] = useState(initialPayments);
   const [expenses, setExpenses] = useState(initialExpenses);
@@ -210,7 +212,7 @@ export function AdminDashboardClient({
       setStaff(staffResult.ok ? staffResult.value : []);
       const problems = [statsResult, paymentsResult, expensesResult, payoutsResult, studentsResult, staffResult]
         .filter((result) => !result.ok)
-        .map((result) => academicErrorMessage(result.cause, "Unable to refresh dashboard"));
+        .map((result) => academicErrorMessage(result.cause, t("dashboard.error")));
       if (problems.length > 0) setRefreshError(problems.join(" · "));
     } catch (cause) {
       setRefreshError(academicErrorMessage(cause, "Unable to refresh dashboard"));
@@ -231,7 +233,7 @@ export function AdminDashboardClient({
     >
       <span>{refreshError || initialError}</span>
       <Button type="button" variant="outline" size="sm" onClick={() => void refreshDashboard()} disabled={refreshing}>
-        Retry
+        {t("dashboard.retry")}
       </Button>
     </div>
   ) : null;
@@ -258,11 +260,11 @@ export function AdminDashboardClient({
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline" className="gap-1.5">
                 <School size={12} aria-hidden />
-                {stats?.tenant.name ?? "Madar School"}
+                {stats?.tenant.name ?? t("dashboard.defaultTenant")}
               </Badge>
               <Badge variant="muted" className="gap-1.5">
                 <Sparkles size={12} aria-hidden />
-                Multi-tenant workspace
+                {t("dashboard.multiTenant")}
               </Badge>
             </div>
             <h1 id="dashboard-heading" className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">
@@ -279,19 +281,19 @@ export function AdminDashboardClient({
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" onClick={handleExport}>
               <Download size={14} aria-hidden />
-              Export Data
+              {t("dashboard.export")}
             </Button>
             <Button type="button" variant="outline" onClick={printDashboard}>
               <Printer size={14} aria-hidden />
-              Generate Report
+              {t("dashboard.report")}
             </Button>
             <Link
               href="/school/admin/finance/dashboard"
               className={buttonVariants({ variant: "ghost" })}
-              title="Detailed financial dashboard"
+              title={t("dashboard.financialDetail")}
             >
               <FileSpreadsheet size={14} aria-hidden />
-              Financial detail
+              {t("dashboard.financialDetail")}
             </Link>
           </div>
         </div>
@@ -305,7 +307,7 @@ export function AdminDashboardClient({
           stats
             ? {
                 value: stats.totalStudents.toLocaleString("en-GB"),
-                caption: `across ${Math.max(levelsCount, 1)} education tier${levelsCount === 1 ? "" : "s"}`,
+                caption: t("dashboard.studentsAcross", { count: Math.max(levelsCount, 1) }),
               }
             : null
         }
@@ -313,7 +315,7 @@ export function AdminDashboardClient({
           staffOnDutyValue
             ? {
                 value: staffOnDutyValue,
-                caption: `${stats?.totalTeachers ?? 0} teaching · ${staff.length} administrative`,
+                caption: t("dashboard.teachingStaff", { teachers: stats?.totalTeachers ?? 0, staff: staff.length }),
               }
             : null
         }
@@ -322,8 +324,8 @@ export function AdminDashboardClient({
             ? {
                 value: formatMoney(stats.totalCollected, currency),
                 caption: monthGrowth.current
-                  ? `this month ${formatMoney(monthGrowth.current, currency)} collected`
-                  : "Mada, KNET, and bank transfers vs outstanding",
+                  ? t("dashboard.thisMonth", { amount: formatMoney(monthGrowth.current, currency) })
+                  : t("dashboard.transactions"),
                 pct: monthGrowth.pct,
               }
             : null
@@ -332,7 +334,7 @@ export function AdminDashboardClient({
           stats
             ? {
                 value: formatMoney(stats.netCashFlow, currency),
-                caption: `Revenue ${formatMoney(stats.totalCollected, currency)} − outflows ${formatMoney(stats.outflows, currency)}`,
+                caption: t("dashboard.cashFlow", { revenue: formatMoney(stats.totalCollected, currency), expenses: formatMoney(stats.outflows, currency) }),
                 pct: flowGrowth?.pct ?? null,
                 negative: stats.netCashFlow < 0,
               }
