@@ -5,17 +5,24 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, ShieldCheck, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { NAV_SECTIONS } from "@/components/portal/sidebar";
+import { NAV_SECTIONS_DATA } from "@/components/portal/sidebar";
 import { useSessionRoles } from "@/components/auth/session-roles";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 export function MobileTopBar() {
   const pathname = usePathname();
   const roles = useSessionRoles();
+  const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
 
   React.useEffect(() => {
     setOpen(false);
   }, [pathname]);
+
+  function sectionVisible(section: { roles: string[] }, userRoles: string[] | null): boolean {
+    if (!userRoles || !section.roles) return false;
+    return section.roles.some((role) => userRoles.includes(role));
+  }
 
   return (
     <div className="fixed inset-x-0 top-0 z-40 border-b bg-background/95 backdrop-blur print:hidden md:hidden">
@@ -40,12 +47,10 @@ export function MobileTopBar() {
           className="max-h-[70vh] overflow-y-auto border-t bg-background px-4 py-3"
         >
           <div className="flex flex-col gap-4">
-            {NAV_SECTIONS.filter((section) =>
-              roles ? section.roles.some((role) => roles.includes(role)) : false,
-            ).map((section) => (
-              <div key={section.title}>
+            {NAV_SECTIONS_DATA.filter((section) => sectionVisible(section, roles)).map((section) => (
+              <div key={section.titleKey}>
                 <p className="px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  {section.title}
+                  {t(section.titleKey as keyof typeof t)}
                 </p>
                 <div className="mt-1 flex flex-col gap-1">
                   {section.items.map((item) => {
@@ -64,7 +69,7 @@ export function MobileTopBar() {
                         )}
                       >
                         <Icon size={18} aria-hidden />
-                        {item.label}
+                        {t(item.labelKey as keyof typeof t)}
                       </Link>
                     );
                   })}

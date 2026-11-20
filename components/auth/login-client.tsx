@@ -2,11 +2,13 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { LogIn } from "lucide-react";
+import { LogIn, Globe, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TenantLockedNotice } from "@/components/portal/tenant-locked-notice";
 import { clearTenantLock, notifyTenantLock, tenantLockFromBody, type TenantLockNotice } from "@/lib/tenant-lock";
 
@@ -58,6 +60,7 @@ async function postLogin(identifier: string, password: string, tenantId?: string
 
 export function LoginClient() {
   const router = useRouter();
+  const { t, locale, setLocale } = useI18n();
   const [identifier, setIdentifier] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [tenants, setTenants] = React.useState<TenantOption[]>([]);
@@ -90,7 +93,7 @@ export function LoginClient() {
       router.push("/dashboard");
       router.refresh();
     } catch {
-      setError("Admin portal is unavailable — try again");
+      setError(t("login.errorUnavailable"));
     } finally {
       setPending(false);
     }
@@ -99,50 +102,51 @@ export function LoginClient() {
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!identifier.trim() || !password) {
-      setError("Email and password are required.");
+      setError(t("login.errorRequired"));
       return;
     }
     void submit(tenantId || undefined);
   }
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center p-4">
+    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center p-4 relative">
       <TenantLockedNotice onRetry={() => clearTenantLock()} />
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <LogIn size={16} className="text-muted-foreground" aria-hidden />
-            Administrator sign in
+            {t("login.title")}
           </CardTitle>
         </CardHeader>
         <CardContent>
           <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="login-email">Email</Label>
+              <Label htmlFor="login-email">{t("login.email")}</Label>
               <Input
                 id="login-email"
                 type="email"
                 value={identifier}
                 onChange={(event) => setIdentifier(event.target.value)}
-                placeholder="admin@school.edu"
+                placeholder={t("login.emailPlaceholder")}
                 autoComplete="username"
                 required
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="login-password">Password</Label>
+              <Label htmlFor="login-password">{t("login.password")}</Label>
               <Input
                 id="login-password"
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
+                placeholder={t("login.password")}
                 autoComplete="current-password"
                 required
               />
             </div>
             {tenants.length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="login-tenant">School</Label>
+                <Label htmlFor="login-tenant">{t("login.school")}</Label>
                 <select
                   id="login-tenant"
                   value={tenantId}
@@ -150,7 +154,7 @@ export function LoginClient() {
                   className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm"
                   required
                 >
-                  <option value="">Select your school…</option>
+                  <option value="">{t("login.schoolPlaceholder")}</option>
                   {tenants.map((tenant) => (
                     <option key={tenant.id} value={tenant.id}>
                       {tenant.name}
@@ -164,19 +168,33 @@ export function LoginClient() {
                 {error}
               </p>
             )}
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={pending || !identifier.trim() || !password || (tenants.length > 0 && !tenantId)}
-            >
-              {pending ? "Signing in…" : tenants.length > 0 ? "Continue" : "Sign in"}
+            <Button type="submit" className="w-full" disabled={pending || !identifier.trim() || !password || (tenants.length > 0 && !tenantId)}>
+              {pending ? t("login.signingIn") : tenants.length > 0 ? t("login.continue") : t("login.signIn")}
             </Button>
             <p className="text-center text-xs text-muted-foreground">
-              System administrators only — academic staff use the academic portal.
+              {t("login.footer")}
             </p>
           </form>
         </CardContent>
       </Card>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          type="button"
+        >
+          <Globe size={16} />
+          {locale === "en" ? "English" : "العربية"}
+          <ChevronDown size={14} className="ms-auto opacity-60" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-[140px]">
+          <DropdownMenuItem onClick={() => setLocale("en")}>
+            English
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setLocale("ar")}>
+            العربية
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
