@@ -10,9 +10,11 @@ import type {
   ApiPaginated,
   ApiSchoolClass,
 } from "@/lib/api/types";
+import { useI18n } from "@/lib/i18n/locale-provider";
 import { academicErrorMessage } from "@/lib/format";
 
 export default async function Page() {
+  const { t } = await useI18n();
   const [yearsResult, classesResult, typesResult, hallsResult] = await Promise.allSettled([
     listAcademicYears({ page: 1, limit: 100 }),
     listClasses({ page: 1, limit: 999 }),
@@ -29,16 +31,16 @@ export default async function Page() {
 
   const messages: string[] = [];
   if (yearsResult.status === "rejected") {
-    messages.push(academicErrorMessage(yearsResult.reason, "Unable to load academic years"));
+    messages.push(academicErrorMessage(yearsResult.reason, t("exams.create.errorYears")));
   }
   if (classesResult.status === "rejected") {
-    messages.push(academicErrorMessage(classesResult.reason, "Unable to load classes"));
+    messages.push(academicErrorMessage(classesResult.reason, t("exams.create.errorClasses")));
   }
   if (typesResult.status === "rejected") {
-    messages.push(academicErrorMessage(typesResult.reason, "Unable to load exam types"));
+    messages.push(academicErrorMessage(typesResult.reason, t("exams.create.errorTypes")));
   }
   if (hallsResult.status === "rejected") {
-    messages.push(academicErrorMessage(hallsResult.reason, "Unable to load rooms"));
+    messages.push(academicErrorMessage(hallsResult.reason, t("exams.create.errorHalls")));
   }
 
   return (

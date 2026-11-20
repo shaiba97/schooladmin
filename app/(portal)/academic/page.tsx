@@ -1,23 +1,31 @@
 "use client";
 
-import * as React from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
-const SECTIONS = [
-  { href: "/academic/students", label: "Students", summary: "Roster, admissions, transfers — first deep build." },
-  { href: "/academic/attendance", label: "Attendance", summary: "Daily, sessions, and attendance reports." },
-  { href: "/school/admin/exams", label: "Examination Center", summary: "Scheduling, halls, marks, report cards." },
-  { href: "/academic/timetable", label: "Timetable", summary: "Class, teacher, and room timetables." },
+interface Section {
+  href: string;
+  labelKey: MessageKey;
+  summaryKey: MessageKey;
+}
+
+const SECTIONS: Section[] = [
+  { href: "/academic/students", labelKey: "academic.students.title", summaryKey: "academic.students.subtitle" },
+  { href: "/academic/attendance", labelKey: "academic.attendance.title", summaryKey: "academic.attendance.summary" },
+  { href: "/school/admin/exams", labelKey: "exams.examCenter.title", summaryKey: "exams.examCenter.subtitle" },
+  { href: "/academic/timetable", labelKey: "academic.timetable.title", summaryKey: "academic.timetable.summary" },
 ];
 
 export default function AcademicPage() {
+  const { t } = useI18n();
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Academic Affairs</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("academic.title")}</h1>
         <p className="text-sm text-muted-foreground">
-          Admin-native academic workspace. Each section is being built deep, one at a time (Students first).
+          {t("academic.subtitle")}
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -25,10 +33,10 @@ export default function AcademicPage() {
           <Link key={section.href} href={section.href} className="transition-opacity hover:opacity-90">
             <Card className="h-full">
               <CardHeader>
-                <CardTitle className="text-base">{section.label}</CardTitle>
+                <CardTitle className="text-base">{t(section.labelKey)}</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-sm text-muted-foreground">{section.summary}</p>
+                <p className="text-sm text-muted-foreground">{t(section.summaryKey)}</p>
               </CardContent>
             </Card>
           </Link>
