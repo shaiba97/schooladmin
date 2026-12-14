@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ message: "Invalid request body" }, { status: 400 });
   }
-  const identifier = body.identifier?.trim() ?? "";
+  const identifier = body.identifier?.trim().toLowerCase() ?? "";
   const password = body.password ?? "";
   if (!identifier || !password) {
     return NextResponse.json({ message: "Email and password are required" }, { status: 400 });

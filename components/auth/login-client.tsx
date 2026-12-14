@@ -129,6 +129,10 @@ export function LoginClient() {
                 onChange={(event) => setIdentifier(event.target.value)}
                 placeholder={t("login.emailPlaceholder")}
                 autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                inputMode="email"
+                spellCheck={false}
                 required
               />
             </div>
