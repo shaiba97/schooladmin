@@ -23,7 +23,7 @@ export default function proxy(request: NextRequest) {
   if (isPortalPath && !token) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
-  if (pathname === "/login" && token) {
+  if (pathname === "/login" && token && request.nextUrl.searchParams.get("switch") !== "1") {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
   return NextResponse.next();

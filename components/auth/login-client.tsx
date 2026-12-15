@@ -58,13 +58,23 @@ async function postLogin(identifier: string, password: string, tenantId?: string
   return { ok: false, message, tenants, lock };
 }
 
-export function LoginClient() {
+type LoginClientProps = {
+  initialEmail?: string;
+  initialTenantId?: string;
+  signedInNotice?: boolean;
+};
+
+export function LoginClient({
+  initialEmail = "",
+  initialTenantId = "",
+  signedInNotice = false,
+}: LoginClientProps) {
   const router = useRouter();
   const { t, locale, setLocale } = useI18n();
-  const [identifier, setIdentifier] = React.useState("");
+  const [identifier, setIdentifier] = React.useState(initialEmail);
   const [password, setPassword] = React.useState("");
   const [tenants, setTenants] = React.useState<TenantOption[]>([]);
-  const [tenantId, setTenantId] = React.useState("");
+  const [tenantId, setTenantId] = React.useState(initialTenantId);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState("");
 
@@ -111,6 +121,14 @@ export function LoginClient() {
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center p-4 relative">
       <TenantLockedNotice onRetry={() => clearTenantLock()} />
+      {signedInNotice && (
+        <p
+          role="status"
+          className="mb-3 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground"
+        >
+          {t("login.switchNotice")}
+        </p>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">

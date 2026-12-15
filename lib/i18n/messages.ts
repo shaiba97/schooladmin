@@ -18,6 +18,7 @@ export const en = {
   "login.tryAnotherAccount": "Try another account",
   "login.signOut": "Sign out",
   "login.accessSuspended": "Access suspended",
+  "login.switchNotice": "You are already signed in. Sign in with your new school account to switch schools.",
 
   "nav.dashboard": "Dashboard",
   "nav.students": "Students",
@@ -297,6 +298,7 @@ export const ar: Record<MessageKey, string> = {
   "login.tryAnotherAccount": "جرب حسابًا آخر",
   "login.signOut": "تسجيل الخروج",
   "login.accessSuspended": "تم تعليق الوصول",
+  "login.switchNotice": "أنت مسجل الدخول بالفعل. سجّل الدخول بحساب مدرستك الجديدة للتبديل.",
 
   "nav.dashboard": "لوحة القيادة",
   "nav.students": "الطلاب",
