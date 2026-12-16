@@ -4,6 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { fetchFileBlob } from "@/lib/api/storage";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 export type AvatarStudent = {
   id: string;
@@ -36,6 +37,7 @@ export function StudentAvatar({
   size?: "sm" | "md" | "lg";
   className?: string;
 }) {
+  const { t } = useI18n();
   const [photoUrl, setPhotoUrl] = React.useState<string | null>(null);
   const [photoBroken, setPhotoBroken] = React.useState(false);
 
@@ -63,14 +65,14 @@ export function StudentAvatar({
   const dims =
     size === "lg" ? "size-20 text-2xl" : size === "sm" ? "size-8 text-sm" : "size-10 text-base";
   const pixel = size === "lg" ? 80 : size === "sm" ? 32 : 40;
-  const name = displayName(student) || "Unnamed student";
+  const name = displayName(student) || t("students.unnamed");
   const initial = (student.firstName?.[0] ?? "?").toUpperCase();
 
   if (photoUrl && !photoBroken) {
     return (
       <Image
         src={photoUrl}
-        alt={`${name} profile photo`}
+        alt={t("students.profilePhotoAlt", { name })}
         width={pixel}
         height={pixel}
         // Blob URLs are already in-memory: skip the optimizer pipeline.
@@ -86,7 +88,7 @@ export function StudentAvatar({
   return (
     <span
       role="img"
-      aria-label={`${name} (no photo)`}
+      aria-label={t("students.noPhotoAlt", { name })}
       className={cn(
         "inline-flex items-center justify-center rounded-full font-semibold shrink-0",
         dims,

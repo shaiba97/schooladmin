@@ -2,9 +2,14 @@ import { TeachersDirectoryClient } from "@/components/teachers/teachers-director
 import { listTeachers } from "@/lib/api/teachers";
 import { listDepartments } from "@/lib/api/departments";
 import { academicErrorMessage } from "@/lib/format";
+import { cookies } from "next/headers";
+import { LOCALE_COOKIE, isPortalLocale } from "@/lib/i18n/config";
+import { ar, en } from "@/lib/i18n/messages";
 import type { ApiDepartment, ApiPaginated, ApiTeacher } from "@/lib/api/types";
 
 export default async function AcademicTeachersPage() {
+  const cookieLocale = (await cookies()).get(LOCALE_COOKIE)?.value;
+  const dict = isPortalLocale(cookieLocale) && cookieLocale === "ar" ? ar : en;
   let data: ApiPaginated<ApiTeacher>;
   let departments: ApiDepartment[] = [];
   let initialError: string | undefined;
@@ -19,13 +24,13 @@ export default async function AcademicTeachersPage() {
     data = teachersResult.value;
   } else {
     data = { data: [], total: 0, page: 1, limit: 100 };
-    initialError = academicErrorMessage(teachersResult.reason, "Unable to load teachers");
+    initialError = academicErrorMessage(teachersResult.reason, dict["teachers.errorLoad"]);
   }
 
   if (departmentsResult.status === "fulfilled") {
     departments = departmentsResult.value;
   } else {
-    departmentsError = academicErrorMessage(departmentsResult.reason, "Unable to load departments");
+    departmentsError = academicErrorMessage(departmentsResult.reason, dict["teacher.errorLoadDepartments"]);
   }
 
   return (

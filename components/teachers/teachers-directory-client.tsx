@@ -18,6 +18,7 @@ import {
 } from "@/lib/api/teachers";
 import type { ApiDepartment, ApiPaginated, ApiTeacher } from "@/lib/api/types";
 import { academicErrorMessage } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 function formatDOB(dob?: string | null) {
   if (!dob) return "—";
@@ -45,6 +46,7 @@ export function TeachersDirectoryClient({
   departmentsError?: string;
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const [data, setData] = React.useState(initialData);
   const [error, setError] = React.useState(initialError);
   const [loading, setLoading] = React.useState(false);
@@ -58,7 +60,7 @@ export function TeachersDirectoryClient({
       const refreshed = await listTeachers({ page: 1, limit: 100 });
       setData(refreshed);
     } catch (cause) {
-      setError(academicErrorMessage(cause, "Unable to load teachers"));
+      setError(academicErrorMessage(cause, t("teachers.errorLoad")));
     } finally {
       setLoading(false);
     }
@@ -77,13 +79,13 @@ export function TeachersDirectoryClient({
   const columns: Column<ApiTeacher>[] = [
     {
       id: "teacher",
-      header: "Teacher",
+      header: t("teachers.colTeacher"),
       accessor: (teacher) => {
         const photo = profileImageDocument(teacher);
         return (
           <span className="flex items-center gap-3">
             <TeacherAvatar teacher={teacher} photoObjectKey={photo?.objectKey} size="sm" />
-            <span className="font-medium truncate min-w-0">{fullName(teacher)}</span>
+            <span className="font-medium truncate min-w-0"><bdi>{fullName(teacher)}</bdi></span>
           </span>
         );
       },
@@ -91,31 +93,31 @@ export function TeachersDirectoryClient({
     },
     {
       id: "employeeNumber",
-      header: "Employee No",
-      accessor: (teacher) => <span className="font-mono text-xs">{teacher.employeeNumber || "—"}</span>,
+      header: t("teachers.colEmployeeNo"),
+      accessor: (teacher) => <bdi dir="ltr" className="font-mono text-xs tabular-nums">{teacher.employeeNumber || "—"}</bdi>,
       sortable: true,
     },
     {
       id: "department",
-      header: "Department",
-      accessor: (teacher) => <Badge variant="outline">{deptName(teacher, departments)}</Badge>,
+      header: t("teachers.colDepartment"),
+      accessor: (teacher) => <Badge variant="outline"><bdi>{deptName(teacher, departments)}</bdi></Badge>,
       sortable: true,
     },
     {
       id: "phone",
-      header: "Phone",
-      accessor: (teacher) => <span className="font-mono text-xs">{teacher.user?.phone || "—"}</span>,
+      header: t("people.colPhone"),
+      accessor: (teacher) => <bdi dir="ltr" className="font-mono text-xs tabular-nums">{teacher.user?.phone || "—"}</bdi>,
       sortable: true,
     },
     {
       id: "dateOfBirth",
-      header: "Date of Birth",
-      accessor: (teacher) => <span className="text-sm">{formatDOB(teacher.dateOfBirth)}</span>,
+      header: t("teachers.colDateOfBirth"),
+      accessor: (teacher) => <bdi dir="ltr" className="text-sm">{formatDOB(teacher.dateOfBirth)}</bdi>,
       sortable: true,
     },
     {
       id: "status",
-      header: "Status",
+      header: t("people.colStatus"),
       accessor: (teacher) => <Badge variant={teacher.status === "ACTIVE" ? "success" : "muted"}>{teacher.status}</Badge>,
       sortable: true,
     },
@@ -124,32 +126,32 @@ export function TeachersDirectoryClient({
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">Teachers</h1>
-        <p className="text-sm text-muted-foreground mt-1">Teacher profiles, files and account status.</p>
+        <h1 className="text-xl font-semibold tracking-tight">{t("academic.teachers.title")}</h1>
+        <p className="text-sm text-muted-foreground mt-1">{t("teachers.directorySubtitle")}</p>
       </div>
 
       {error ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
           <span>{error}</span>
-          <Button type="button" variant="outline" size="sm" onClick={() => void retry()} disabled={loading}>Retry</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => void retry()} disabled={loading}>{t("common.retry")}</Button>
         </div>
       ) : null}
       {departmentsError ? (
-        <p role="note" className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">Departments could not be loaded — department names may show as Unassigned. {departmentsError}</p>
+        <p role="note" className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">{t("teachers.departmentsWarning")} {departmentsError}</p>
       ) : null}
 
       <div className="flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1 max-w-sm">
-          <Search size={16} className="absolute left-2.5 top-2.5 text-muted-foreground" aria-hidden />
-          <Input placeholder="Search loaded teachers…" value={search} onChange={(event) => setSearch(event.target.value)} className="pl-8" aria-label="Search teachers" />
+          <Search size={16} className="absolute start-2.5 top-2.5 text-muted-foreground" aria-hidden />
+          <Input placeholder={t("teachers.searchPlaceholder")} value={search} onChange={(event) => setSearch(event.target.value)} className="ps-8" aria-label={t("teachers.searchAria")} />
         </div>
         <select
           value={deptFilter}
           onChange={(event) => setDeptFilter(event.target.value)}
           className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
-          aria-label="Filter by department"
+          aria-label={t("teachers.filterDepartmentAria")}
         >
-          <option value="ALL">All Departments</option>
+          <option value="ALL">{t("people.departments.all")}</option>
           {departments.map((department) => (
             <option key={department.id} value={department.id}>{department.name}</option>
           ))}
@@ -161,7 +163,7 @@ export function TeachersDirectoryClient({
           {[0, 1, 2].map((item) => <Skeleton key={item} className="h-12 w-full" />)}
         </div>
       ) : filtered.length === 0 && data.data.length === 0 ? (
-        <EmptyState title="No teachers yet" description="Teacher records are managed in the Academic portal and appear here once created." />
+        <EmptyState title={t("teachers.emptyTitle")} description={t("teachers.emptyDescription")} />
       ) : (
         <DataTable
           data={filtered}
@@ -169,13 +171,13 @@ export function TeachersDirectoryClient({
           getRowId={(teacher) => teacher.id}
           onRowClick={(teacher) => router.push(`/academic/teachers/${teacher.id}`)}
           rowActions={[
-            { label: "View", icon: <Eye size={14} />, onClick: (teacher) => router.push(`/academic/teachers/${teacher.id}`) },
+            { label: t("teachers.view"), icon: <Eye size={14} />, onClick: (teacher) => router.push(`/academic/teachers/${teacher.id}`) },
           ]}
-          emptyTitle="No teachers found"
-          emptyDescription="No teacher records match the current filters."
+          emptyTitle={t("teachers.noMatchTitle")}
+          emptyDescription={t("teachers.noMatchDescription")}
         />
       )}
-      {loading && data.data.length > 0 ? <p role="status" className="text-xs text-muted-foreground">Refreshing teachers…</p> : null}
+      {loading && data.data.length > 0 ? <p role="status" className="text-xs text-muted-foreground">{t("teachers.refreshing")}</p> : null}
     </div>
   );
 }

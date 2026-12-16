@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { downloadFile, fetchFileBlob } from "@/lib/api/storage";
 import { academicErrorMessage } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 export type ViewableDocument = {
   objectKey: string;
@@ -37,7 +38,7 @@ async function sniffDocumentKind(blob: Blob): Promise<DocumentKind> {
   return "unknown";
 }
 
-function useDocumentBlob(document: ViewableDocument | null | undefined, reloadToken = 0) {
+function useDocumentBlob(document: ViewableDocument | null | undefined, reloadToken = 0, timeoutMessage?: string, loadFallback?: string) {
   const [loaded, setLoaded] = React.useState<{
     objectKey: string;
     url: string;
@@ -77,8 +78,8 @@ function useDocumentBlob(document: ViewableDocument | null | undefined, reloadTo
         setFailure({
           objectKey,
           message: timedOut
-            ? `Timed out after ${LOAD_TIMEOUT_MS / 1000}s while loading this document. The file may not be readable on the server — try Download or re-upload it.`
-            : academicErrorMessage(cause, "Unable to load document"),
+            ? (timeoutMessage ?? `Timed out after ${LOAD_TIMEOUT_MS / 1000}s while loading this document. The file may not be readable on the server — try Download or re-upload it.`)
+            : academicErrorMessage(cause, loadFallback ?? "Unable to load document"),
         });
       })
       .finally(() => clearTimeout(timer));
@@ -88,7 +89,7 @@ function useDocumentBlob(document: ViewableDocument | null | undefined, reloadTo
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [objectKey, contentType, reloadToken]);
+  }, [objectKey, contentType, reloadToken, timeoutMessage, loadFallback]);
 
   const settled = loaded?.objectKey === objectKey || failure?.objectKey === objectKey;
   return {
@@ -111,6 +112,7 @@ function DocumentFrame({
   name: string;
   compact?: boolean;
 }) {
+  const { t } = useI18n();
   const [brokenUrl, setBrokenUrl] = React.useState<string | null>(null);
   const broken = brokenUrl === url;
 
@@ -119,7 +121,7 @@ function DocumentFrame({
       <div className="flex justify-center overflow-auto rounded-lg border bg-muted/30 p-2">
         {broken ? (
           <p className="flex min-h-32 w-full items-center justify-center px-4 text-center text-sm text-destructive">
-            This image could not be displayed. Use Download to open the original file.
+            {t("docs.imageBroken")}
           </p>
         ) : (
           <Image
@@ -149,9 +151,7 @@ function DocumentFrame({
         <iframe src={url} title={name} className="size-full" />
       </div>
       <p className="text-xs text-muted-foreground">
-        {kind === "unknown"
-          ? "File type could not be identified — if nothing appears below, use Download."
-          : "If nothing appears above, use Download to open the original file."}
+        {kind === "unknown" ? t("docs.unknownTypeHint") : t("docs.downloadHint")}
       </p>
     </div>
   );
@@ -170,11 +170,12 @@ export function DocumentViewer({
   document: ViewableDocument | null | undefined;
   className?: string;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
   const [actionError, setActionError] = React.useState("");
   const [reloadToken, setReloadToken] = React.useState(0);
-  const { state, error, loading } = useDocumentBlob(document, reloadToken);
-  const name = document?.originalName || document?.objectKey?.split("/").pop() || "Document";
+  const { state, error, loading } = useDocumentBlob(document, reloadToken, t("docs.errorTimeout", { seconds: LOAD_TIMEOUT_MS / 1000 }), t("docs.errorLoad"));
+  const name = document?.originalName || document?.objectKey?.split("/").pop() || t("docs.documentName");
   const message = actionError || error;
   const unrecognised = Boolean(state) && state?.kind === "unknown";
 
@@ -184,7 +185,7 @@ export function DocumentViewer({
     try {
       await downloadFile(document.objectKey);
     } catch (cause) {
-      setActionError(academicErrorMessage(cause, "Unable to download document"));
+      setActionError(academicErrorMessage(cause, t("docs.errorDownload")));
     }
   }
 
@@ -203,7 +204,7 @@ export function DocumentViewer({
               setReloadToken((token) => token + 1);
             }}
           >
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       ) : null}
@@ -219,13 +220,13 @@ export function DocumentViewer({
         />
       ) : (
         <div className="flex h-24 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
-          {loading ? "Loading document…" : "Preview unavailable"}
+          {loading ? t("docs.loading") : t("docs.previewUnavailable")}
         </div>
       )}
 
       {state && (unrecognised || state.declaredType === "unknown" || state.declaredType === "application/octet-stream") ? (
         <p className="text-xs text-muted-foreground">
-          Detected {state.kind === "unknown" ? "unrecognised file type" : state.kind} · {formatBytes(state.size)}
+          {t("docs.detected", { kind: state.kind === "unknown" ? t("docs.kindUnknown") : state.kind, size: formatBytes(state.size) })}
         </p>
       ) : null}
 
@@ -242,15 +243,15 @@ export function DocumentViewer({
             }
           }}
         >
-          <Eye size={14} aria-hidden /> {state ? "View" : "Load"}
+          <Eye size={14} aria-hidden /> {state ? t("docs.view") : t("docs.load")}
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={() => window.print()}>
-          <Printer size={14} aria-hidden /> Print
+          <Printer size={14} aria-hidden /> {t("common.print")}
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={() => void handleDownload()}>
-          <Download size={14} aria-hidden /> Download
+          <Download size={14} aria-hidden /> {t("common.download")}
         </Button>
-        <span className="min-w-0 truncate text-xs text-muted-foreground">{name}</span>
+        <span className="min-w-0 truncate text-xs text-muted-foreground"><bdi>{name}</bdi></span>
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -263,13 +264,13 @@ export function DocumentViewer({
           ) : null}
           <DialogFooter className="gap-2 sm:gap-0">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              Close
+              {t("common.close")}
             </Button>
             <Button type="button" variant="outline" onClick={() => window.print()}>
-              <Printer size={14} aria-hidden /> Print
+              <Printer size={14} aria-hidden /> {t("common.print")}
             </Button>
             <Button type="button" onClick={() => void handleDownload()}>
-              <Download size={14} aria-hidden /> Download
+              <Download size={14} aria-hidden /> {t("common.download")}
             </Button>
           </DialogFooter>
         </DialogContent>

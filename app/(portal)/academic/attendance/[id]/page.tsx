@@ -7,6 +7,9 @@ import { listTimetableForYear } from "@/lib/api/timetable";
 import type { ApiStaffAttendanceEntry, ApiStaffMemberAttendanceEntry, ApiStaffDirectoryMember, ApiStudent, ApiStudentAttendanceRecord, ApiTeacher, ApiTimetableEntry } from "@/lib/api/types";
 import { academicErrorMessage } from "@/lib/format";
 import { dateKeyOf } from "@/components/academics/attendance/workdays";
+import { cookies } from "next/headers";
+import { LOCALE_COOKIE, isPortalLocale } from "@/lib/i18n/config";
+import { ar, en } from "@/lib/i18n/messages";
 
 const TYPES = ["student", "teacher", "staff"] as const;
 type DetailType = (typeof TYPES)[number];
@@ -26,6 +29,13 @@ export default async function Page({
   const { id } = await params;
   const query = await searchParams;
   const first = (value?: string | string[]) => (Array.isArray(value) ? value[0] : value);
+  const cookieLocale = (await cookies()).get(LOCALE_COOKIE)?.value;
+  const dict = isPortalLocale(cookieLocale) && cookieLocale === "ar" ? ar : en;
+  const tf = (key: keyof typeof dict, params?: Record<string, string | number>) => {
+    let text: string = dict[key];
+    if (params) for (const [name, value] of Object.entries(params)) text = text.replace(`{${name}}`, String(value));
+    return text;
+  };
   const type: DetailType = TYPES.includes(first(query.type) as DetailType) ? (first(query.type) as DetailType) : "student";
 
   const [timetableResult, profileResult, recordsResult] = await Promise.allSettled([
@@ -40,7 +50,7 @@ export default async function Page({
 
   const timetableEntries: ApiTimetableEntry[] = timetableResult.status === "fulfilled" ? timetableResult.value : [];
 
-  let name = "Unknown";
+  let name: string = dict["att.unknown"];
   const lines: string[] = [];
   let notFound = false;
 
@@ -49,15 +59,15 @@ export default async function Page({
     if (type === "student") {
       const student = payload as ApiStudent;
       name = [student.firstName, student.middleName, student.lastName].filter(Boolean).join(" ");
-      if (student.roleNumber) lines.push(`Roll ${student.roleNumber}`);
+      if (student.roleNumber) lines.push(tf("att.roll", { number: student.roleNumber }));
       const active = student.enrollments?.find((e) => e.status === "ACTIVE" && e.schoolClass);
       if (active?.schoolClass) lines.push(active.schoolClass.className);
     } else if (type === "teacher") {
       const teacher = payload as ApiTeacher;
-      name = teacher.user ? [teacher.user.firstName, teacher.user.lastName].filter(Boolean).join(" ") : teacher.employeeNumber ?? "(unnamed teacher)";
-      if (teacher.employeeNumber) lines.push(`Teacher · ${teacher.employeeNumber}`);
+      name = teacher.user ? [teacher.user.firstName, teacher.user.lastName].filter(Boolean).join(" ") : teacher.employeeNumber ?? dict["att.unnamedTeacher"];
+      if (teacher.employeeNumber) lines.push(tf("att.teacherLine", { number: teacher.employeeNumber }));
       if (teacher.department?.name) lines.push(teacher.department.name);
-      if (teacher.hireDate) lines.push(`Joined ${teacher.hireDate.slice(0, 10)}`);
+      if (teacher.hireDate) lines.push(tf("att.joined", { date: teacher.hireDate.slice(0, 10) }));
     } else {
       const member = (payload as ApiStaffDirectoryMember[]).find((entry) => entry.id === id);
       if (member) {
@@ -102,8 +112,8 @@ export default async function Page({
   records = [...new Map(records.map((r) => [r.dateKey, r])).values()];
 
   const messages: string[] = [];
-  if (timetableResult.status === "rejected") messages.push(academicErrorMessage(timetableResult.reason, "Unable to load the timetable"));
-  if (recordsResult.status === "rejected") messages.push(academicErrorMessage(recordsResult.reason, "Unable to load attendance records"));
+  if (timetableResult.status === "rejected") messages.push(academicErrorMessage(timetableResult.reason, dict["att.errorTimetable"]));
+  if (recordsResult.status === "rejected") messages.push(academicErrorMessage(recordsResult.reason, dict["att.errorRecords"]));
 
   return (
     <AttendanceDetailClient

@@ -18,10 +18,24 @@ import {
 } from "@/components/ui/select";
 import {
   EDUCATION_LEVELS,
-  GRADE_LABELS,
+  INTERMEDIATE_GRADES,
+  SECONDARY_GRADES,
+  needsTrackFor,
   useLevelGradeTrack,
   type EducationLevel,
 } from "@/components/academics/use-level-grade-track";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
+
+const GRADE_KEYS: Record<string, MessageKey> = {
+  FIRST: "exams.grade1",
+  SECOND: "exams.grade2",
+  THIRD: "exams.grade3",
+  SIXTH: "exams.grade6",
+  SEVENTH: "exams.grade7",
+  EIGHTH: "exams.grade8",
+  NINTH: "exams.grade9",
+};
 import { assignExamRoom, createExam } from "@/lib/api/exams";
 import { listClassSubjects } from "@/lib/api/subjects";
 import { deleteStagedFile, uploadExamSample } from "@/lib/api/storage";
@@ -70,6 +84,7 @@ export function ExamWizardForm({
   halls: ApiHall[];
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const cascade = useLevelGradeTrack();
 
   const currentYear = React.useMemo(
@@ -161,14 +176,14 @@ export function ExamWizardForm({
           return next;
         });
       })
-      .catch((cause) => setFormError(academicErrorMessage(cause, "Unable to load class subjects.")))
+      .catch((cause) => setFormError(academicErrorMessage(cause, t("exams.wizard.errLoadSubjects"))))
       .finally(() => {
         if (!cancelled) setSubjectsLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [effectiveClasses]);
+  }, [effectiveClasses, t]);
 
   const roomsForSelection = React.useMemo(() => {
     if (effectiveClasses.length === 0) return [];
@@ -243,7 +258,7 @@ export function ExamWizardForm({
       setPreviewFiles((current) => ({ ...current, [cs.id]: null }));
       setPreviewError((current) => ({
         ...current,
-        [cs.id]: academicErrorMessage(cause, "The sample paper could not be uploaded."),
+        [cs.id]: academicErrorMessage(cause, t("exams.wizard.errUpload")),
       }));
     } finally {
       setPreviewBusy((current) => ({ ...current, [cs.id]: false }));
@@ -264,41 +279,60 @@ export function ExamWizardForm({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const validation = cascade.validate();
-    if (validation) {
-      setFormError(validation);
-      return;
+    const level = cascade.educationLevel;
+    if (level === "SECONDARY") {
+      if (!(SECONDARY_GRADES as readonly string[]).includes(cascade.grade)) {
+        setFormError(t("exams.wizard.errGradeSecondary"));
+        return;
+      }
+      if (needsTrackFor(level, cascade.grade) && !cascade.track) {
+        setFormError(t("exams.wizard.errTrackRequired"));
+        return;
+      }
+      if (!needsTrackFor(level, cascade.grade) && cascade.track) {
+        setFormError(t("exams.wizard.errTrackUnexpected"));
+        return;
+      }
+    } else {
+      if (!(INTERMEDIATE_GRADES as readonly string[]).includes(cascade.grade)) {
+        setFormError(t("exams.wizard.errGradeIntermediate"));
+        return;
+      }
+      if (cascade.track) {
+        setFormError(t("exams.wizard.errTrackIntermediate"));
+        return;
+      }
     }
     if (!name.trim()) {
-      setFormError("Give the exam a name.");
+      setFormError(t("exams.wizard.errName"));
       return;
     }
     if (!currentYear) {
-      setFormError("No academic year is available — create one first.");
+      setFormError(t("exams.wizard.errNoYear"));
       return;
     }
     if (availableClasses.length === 0) {
-      setFormError("No classes are registered for this level and grade yet.");
+      setFormError(t("exams.wizard.errNoClasses"));
       return;
     }
     if (subjects.length === 0) {
-      setFormError("Select at least one subject paper.");
+      setFormError(t("exams.wizard.errNoSubjects"));
       return;
     }
     for (const entry of subjects) {
       const max = Number(entry.maxMarks);
       const pass = entry.passMarks.trim() === "" ? null : Number(entry.passMarks);
-      const subjectName = entry.cs.subject?.name ?? "subject";
+      const subjectName = entry.cs.subject?.name ?? t("exams.subject");
       if (!Number.isFinite(max) || max <= 0) {
-        setFormError(`Max marks for ${subjectName} must be a positive number.`);
+        setFormError(t("exams.wizard.errMaxPositive", { subject: subjectName }));
         return;
       }
       if (pass != null && (!Number.isFinite(pass) || pass < 0)) {
-        setFormError(`Pass marks for ${subjectName} must be a number.`);
+        setFormError(t("exams.wizard.errPassNumber", { subject: subjectName }));
         return;
       }
       if (pass != null && pass > max) {
-        setFormError(`Pass marks cannot exceed max marks for ${subjectName}.`);
+        setFormError(t("exams.wizard.errPassMax", { subject: subjectName }));
         return;
       }
     }
@@ -343,7 +377,7 @@ export function ExamWizardForm({
 
       router.push(rows[0] ? `/school/admin/exams/${rows[0].id}` : "/school/admin/exams");
     } catch (cause) {
-      setFormError(academicErrorMessage(cause, "The exam could not be created."));
+      setFormError(academicErrorMessage(cause, t("exams.wizard.errCreate")));
       setPending(false);
     }
   }
@@ -361,42 +395,41 @@ export function ExamWizardForm({
           href="/school/admin/exams"
           className="-ms-2 mb-1 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft size={14} aria-hidden /> Examination Center
+          <ArrowLeft size={14} aria-hidden className="rtl:-scale-x-100" /> {t("exams.wizard.back")}
         </Link>
         <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Examination Center · Exam Wizard
+          {t("exams.wizard.eyebrow")}
         </p>
-        <h1 className="mt-1 text-xl font-semibold tracking-tight">Schedule a new exam</h1>
+        <h1 className="mt-1 text-xl font-semibold tracking-tight">{t("exams.wizard.title")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Choose the grade and classes, attach the subject papers, then pick the rooms that seat
-          candidates. Everything is created in one pass.
+          {t("exams.wizard.subtitle")}
         </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Exam details</CardTitle>
-          <CardDescription>Name the assessment and optionally classify and date it.</CardDescription>
+          <CardTitle className="text-sm">{t("exams.wizard.detailsTitle")}</CardTitle>
+          <CardDescription>{t("exams.wizard.detailsDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="exam-name">Exam name</Label>
+            <Label htmlFor="exam-name">{t("exams.wizard.nameLabel")}</Label>
             <Input
               id="exam-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="First Term Final Examination"
+              placeholder={t("exams.wizard.namePlaceholder")}
               required
             />
           </div>
           <div className="space-y-2">
-            <Label>Exam type</Label>
+            <Label>{t("exams.wizard.typeLabel")}</Label>
             <Select value={examTypeId} onValueChange={setExamTypeId}>
-              <SelectTrigger aria-label="Exam type">
-                <SelectValue placeholder="No type" />
+              <SelectTrigger aria-label={t("exams.wizard.typeLabel")}>
+                <SelectValue placeholder={t("exams.wizard.noType")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">No type</SelectItem>
+                <SelectItem value="none">{t("exams.wizard.noType")}</SelectItem>
                 {examTypes.map((examType) => (
                   <SelectItem key={examType.id} value={examType.id}>
                     {examType.name}
@@ -406,7 +439,7 @@ export function ExamWizardForm({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="exam-date">Examination date (optional)</Label>
+            <Label htmlFor="exam-date">{t("exams.wizard.dateLabel")}</Label>
             <Input
               id="exam-date"
               type="date"
@@ -419,42 +452,41 @@ export function ExamWizardForm({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Target grade &amp; classes</CardTitle>
+          <CardTitle className="text-sm">{t("exams.wizard.targetTitle")}</CardTitle>
           <CardDescription>
-            Narrow to a level, grade and track. Leave every class unchecked to schedule the exam for
-            the whole grade, or tick specific classes.
+            {t("exams.wizard.targetDesc")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-2">
-              <Label>Educational level</Label>
+              <Label>{t("exams.wizard.levelLabel")}</Label>
               <Select
                 value={cascade.educationLevel}
                 onValueChange={(value) => cascade.setEducationLevel(value as EducationLevel)}
               >
-                <SelectTrigger aria-label="Educational level">
+                <SelectTrigger aria-label={t("exams.wizard.levelLabel")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {EDUCATION_LEVELS.map((level) => (
                     <SelectItem key={level} value={level}>
-                      {level === "SECONDARY" ? "Secondary" : "Intermediate"}
+                      {level === "SECONDARY" ? t("exams.lvlSecondary") : t("exams.lvlIntermediate")}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Grade</Label>
+              <Label>{t("exams.wizard.gradeLabel")}</Label>
               <Select value={cascade.grade} onValueChange={cascade.setGrade}>
-                <SelectTrigger aria-label="Grade">
+                <SelectTrigger aria-label={t("exams.wizard.gradeLabel")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {cascade.grades.map((grade) => (
                     <SelectItem key={grade} value={grade}>
-                      {GRADE_LABELS[grade as keyof typeof GRADE_LABELS] ?? grade}
+                      {GRADE_KEYS[grade] ? t(GRADE_KEYS[grade]) : grade}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -462,14 +494,14 @@ export function ExamWizardForm({
             </div>
             {cascade.needsTrack ? (
               <div className="space-y-2">
-                <Label>Track</Label>
+                <Label>{t("exams.wizard.trackLabel")}</Label>
                 <Select value={cascade.track ?? ""} onValueChange={cascade.setTrack}>
-                  <SelectTrigger aria-label="Track">
-                    <SelectValue placeholder="Select track" />
+                  <SelectTrigger aria-label={t("exams.wizard.trackLabel")}>
+                    <SelectValue placeholder={t("exams.wizard.trackPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ART">Art</SelectItem>
-                    <SelectItem value="SCIENCE">Science</SelectItem>
+                    <SelectItem value="ART">{t("exams.trkArt")}</SelectItem>
+                    <SelectItem value="SCIENCE">{t("exams.trkScience")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -478,7 +510,7 @@ export function ExamWizardForm({
 
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <Label>Classes (optional)</Label>
+              <Label>{t("exams.wizard.classesLabel")}</Label>
               <Button
                 type="button"
                 variant="ghost"
@@ -492,12 +524,12 @@ export function ExamWizardForm({
                 }
                 disabled={availableClasses.length === 0}
               >
-                {selectedClassIds.length === availableClasses.length ? "Clear all" : "Select all"}
+                {selectedClassIds.length === availableClasses.length ? t("exams.wizard.clearAll") : t("common.selectAll")}
               </Button>
             </div>
             {availableClasses.length === 0 ? (
               <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
-                No classes registered for this level, grade and track yet.
+                {t("exams.wizard.noClasses")}
               </p>
             ) : (
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -520,7 +552,7 @@ export function ExamWizardForm({
                         {schoolClass.className}
                       </span>
                       <Badge variant="outline">
-                        {schoolClass.counts?.students ?? 0} students
+                        {t("exams.wizard.studentsCount", { count: schoolClass.counts?.students ?? 0 })}
                       </Badge>
                     </label>
                   );
@@ -529,9 +561,7 @@ export function ExamWizardForm({
             )}
             {gradeWide ? (
               <p className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
-                No class selected — this is a <span className="font-medium text-foreground">grade-wise exam</span>.
-                It will be created for all {availableClasses.length} classes of this grade, each with its own
-                marks book, so teachers submit results per class.
+                {t("exams.wizard.gradeWideA")}<span className="font-medium text-foreground">{t("exams.wizard.gradeWideBold")}</span>{t("exams.wizard.gradeWideB", { count: availableClasses.length })}
               </p>
             ) : null}
           </div>
@@ -542,10 +572,9 @@ export function ExamWizardForm({
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <CardTitle className="text-sm">Subject papers</CardTitle>
+              <CardTitle className="text-sm">{t("exams.wizard.papersTitle")}</CardTitle>
               <CardDescription>
-                Papers are grouped per class. Each class keeps its own marks book; attach the max,
-                pass mark and an optional sample paper.
+                {t("exams.wizard.papersDesc")}
               </CardDescription>
             </div>
             <label className="flex items-center gap-2 text-sm font-medium">
@@ -564,13 +593,13 @@ export function ExamWizardForm({
                 }
                 disabled={Object.values(subjectsByClass).flat().length === 0}
               />
-              Select all
+              {t("common.selectAll")}
             </label>
           </div>
         </CardHeader>
         <CardContent className="space-y-5">
           {effectiveClasses.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No classes are registered for this grade yet.</p>
+            <p className="text-sm text-muted-foreground">{t("exams.wizard.papersEmpty")}</p>
           ) : subjectsLoading ? (
             <div className="space-y-2" aria-busy="true">
               <div className="h-9 w-full animate-pulse rounded-md bg-muted" />
@@ -587,8 +616,10 @@ export function ExamWizardForm({
                     <h3 className="flex flex-wrap items-baseline gap-2 text-sm font-semibold">
                       {schoolClass.className}
                       <span className="text-xs font-normal text-muted-foreground">
-                        {list.filter((cs) => subjects.some((entry) => entry.cs.id === cs.id)).length}/
-                        {list.length} selected
+                        {t("exams.wizard.selectedCount", {
+                          selected: list.filter((cs) => subjects.some((entry) => entry.cs.id === cs.id)).length,
+                          total: list.length,
+                        })}
                       </span>
                     </h3>
                     <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -598,7 +629,7 @@ export function ExamWizardForm({
                         checked={sectionSelected}
                         onChange={(event) => toggleClassSubjects(schoolClass.id, event.target.checked)}
                       />
-                      Select all for this class
+                      {t("exams.wizard.selectAllClass")}
                     </label>
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
@@ -617,7 +648,7 @@ export function ExamWizardForm({
                               className="mt-0.5 size-4 shrink-0 rounded border"
                               checked={Boolean(selected)}
                               onChange={(event) => toggleSubject(cs, event.target.checked)}
-                              aria-label={cs.subject?.name ?? "Subject"}
+                              aria-label={cs.subject?.name ?? t("exams.subject")}
                             />
                             <span className="min-w-0 text-[13px] leading-snug">
                               {cs.subject?.name ?? cs.subjectId}
@@ -625,7 +656,7 @@ export function ExamWizardForm({
                           </label>
                           <p className="ms-6 mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
                             <UserRound size={11} aria-hidden />
-                            {teacherName(cs) || "No teacher"}
+                            {teacherName(cs) || t("exams.wizard.noTeacher")}
                           </p>
                           {selected ? (
                             <div className="mt-2 space-y-2">
@@ -635,7 +666,7 @@ export function ExamWizardForm({
                                     htmlFor={`max-${cs.id}`}
                                     className="mb-0.5 block text-[10px] font-medium text-muted-foreground"
                                   >
-                                    Max
+                                    {t("exams.wizard.max")}
                                   </label>
                                   <Input
                                     id={`max-${cs.id}`}
@@ -645,7 +676,7 @@ export function ExamWizardForm({
                                       updateSubject(cs.id, { maxMarks: event.target.value })
                                     }
                                     className="h-7 px-2 text-xs"
-                                    aria-label={`Max marks for ${cs.subject?.name ?? "subject"}`}
+                                    aria-label={t("exams.wizard.maxAria", { subject: cs.subject?.name ?? t("exams.subject") })}
                                   />
                                 </div>
                                 <div>
@@ -653,7 +684,7 @@ export function ExamWizardForm({
                                     htmlFor={`pass-${cs.id}`}
                                     className="mb-0.5 block text-[10px] font-medium text-muted-foreground"
                                   >
-                                    Pass
+                                    {t("exams.wizard.pass")}
                                   </label>
                                   <Input
                                     id={`pass-${cs.id}`}
@@ -663,14 +694,14 @@ export function ExamWizardForm({
                                       updateSubject(cs.id, { passMarks: event.target.value })
                                     }
                                     className="h-7 px-2 text-xs"
-                                    aria-label={`Pass marks for ${cs.subject?.name ?? "subject"}`}
+                                    aria-label={t("exams.wizard.passAria", { subject: cs.subject?.name ?? t("exams.subject") })}
                                   />
                                 </div>
                               </div>
                               <div className="border-t pt-1.5">
                                 {previewBusy[cs.id] ? (
                                   <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                                    <Loader2 size={11} className="animate-spin" aria-hidden /> Uploading…
+                                    <Loader2 size={11} className="animate-spin" aria-hidden /> {t("exams.wizard.uploading")}
                                   </p>
                                 ) : previewFiles[cs.id] ? (
                                   <p className="flex min-w-0 items-center gap-1 text-[11px]">
@@ -680,7 +711,7 @@ export function ExamWizardForm({
                                       type="button"
                                       className="ms-auto shrink-0 text-muted-foreground hover:text-destructive"
                                       onClick={() => clearSubjectPreview(cs.id)}
-                                      aria-label={`Remove sample paper for ${cs.subject?.name ?? "subject"}`}
+                                      aria-label={t("exams.wizard.removeSampleAria", { subject: cs.subject?.name ?? t("exams.subject") })}
                                     >
                                       <X size={11} aria-hidden />
                                     </button>
@@ -691,7 +722,7 @@ export function ExamWizardForm({
                                       htmlFor={`preview-${cs.id}`}
                                       className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium hover:bg-muted/50"
                                     >
-                                      <Upload size={11} aria-hidden /> Sample paper
+                                      <Upload size={11} aria-hidden /> {t("exams.wizard.samplePaper")}
                                     </label>
                                     <input
                                       id={`preview-${cs.id}`}
@@ -727,18 +758,17 @@ export function ExamWizardForm({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Exam rooms</CardTitle>
+          <CardTitle className="text-sm">{t("exams.wizard.roomsTitle")}</CardTitle>
           <CardDescription>
-            Only rooms serving the selected classes are listed. Candidates are seated automatically
-            from each class roster; adjust individual seats from the exam page.
+            {t("exams.wizard.roomsDesc")}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {roomsForSelection.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No rooms exist for these classes yet —{" "}
+              {t("exams.wizard.noRooms")}
               <Link href="/school/admin/exams/rooms" className="font-medium underline">
-                create rooms in the Room Wizard
+                {t("exams.wizard.createRoomsLink")}
               </Link>
               .
             </p>
@@ -760,7 +790,7 @@ export function ExamWizardForm({
                       onChange={(event) => toggleRoom(room.id, event.target.checked)}
                     />
                     <span className="min-w-0 flex-1 truncate font-medium">{room.name}</span>
-                    <Badge variant="outline">{room.capacity} seats</Badge>
+                    <Badge variant="outline">{t("exams.wizard.seats", { count: room.capacity })}</Badge>
                   </label>
                 );
               })}
@@ -780,9 +810,11 @@ export function ExamWizardForm({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
-          {effectiveClasses.length} class{effectiveClasses.length === 1 ? "" : "es"} ·{" "}
-          {subjects.length} paper{subjects.length === 1 ? "" : "s"} ·{" "}
-          {selectedRoomIds.length} room{selectedRoomIds.length === 1 ? "" : "s"}
+          {t("exams.wizard.summary", {
+            classes: effectiveClasses.length,
+            papers: subjects.length,
+            rooms: selectedRoomIds.length,
+          })}
         </p>
         <div className="flex gap-2">
           <Button
@@ -791,16 +823,16 @@ export function ExamWizardForm({
             onClick={() => router.push("/school/admin/exams")}
             disabled={submitting}
           >
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button type="submit" disabled={submitting}>
             {pending ? (
               <>
-                <Loader2 size={14} className="animate-spin" aria-hidden /> Creating exam…
+                <Loader2 size={14} className="animate-spin" aria-hidden /> {t("exams.wizard.creating")}
               </>
             ) : (
               <>
-                <Check size={14} aria-hidden /> Create exam
+                <Check size={14} aria-hidden /> {t("exams.wizard.create")}
               </>
             )}
           </Button>

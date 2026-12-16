@@ -125,7 +125,7 @@ export function leadingBreaks<T extends { startTime: string }>(
   return breaks.filter(({ cell }) => cell.startTime < first.cell.startTime);
 }
 
-export function teacherName(teacher: TeacherReference | null | undefined) {
+export function teacherName(teacher: TeacherReference | null | undefined, fallback: string = "Unassigned") {
   const name = [teacher?.user?.firstName, teacher?.user?.lastName].filter(Boolean).join(" ");
-  return name || teacher?.employeeNumber || "Unassigned";
+  return name || teacher?.employeeNumber || fallback;
 }

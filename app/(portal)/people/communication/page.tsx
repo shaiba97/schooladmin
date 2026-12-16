@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { MessageSquare, Send } from "lucide-react";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 type MessageLog = {
   id: string;
@@ -24,16 +25,17 @@ const STUB_MESSAGES: MessageLog[] = [
 ];
 
 export default function CommunicationPage() {
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = React.useState("history");
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Communication</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{t("people.communication.title")}</h1>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
-          <TabsTrigger value="history">Message History</TabsTrigger>
-          <TabsTrigger value="delivery">Delivery Status</TabsTrigger>
+          <TabsTrigger value="history">{t("people.communication.messageHistory")}</TabsTrigger>
+          <TabsTrigger value="delivery">{t("people.communication.deliveryStatus")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="history">
@@ -41,38 +43,38 @@ export default function CommunicationPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <MessageSquare size={18} />
-                Sent Messages
+                {t("people.communication.sentMessages")}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b text-left">
-                      <th className="pb-2 pr-4 font-medium">Channel</th>
-                      <th className="pb-2 pr-4 font-medium">Recipient</th>
-                      <th className="pb-2 pr-4 font-medium">Subject</th>
-                      <th className="pb-2 pr-4 font-medium">Status</th>
-                      <th className="pb-2 font-medium">Sent At</th>
+                    <tr className="border-b text-start">
+                      <th className="pb-2 pe-4 font-medium">{t("people.communication.colChannel")}</th>
+                      <th className="pb-2 pe-4 font-medium">{t("people.communication.colRecipient")}</th>
+                      <th className="pb-2 pe-4 font-medium">{t("people.communication.colSubject")}</th>
+                      <th className="pb-2 pe-4 font-medium">{t("people.colStatus")}</th>
+                      <th className="pb-2 font-medium">{t("people.communication.colSentAt")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {STUB_MESSAGES.map((msg) => (
                       <tr key={msg.id} className="border-b last:border-0">
-                        <td className="py-3 pr-4">
+                        <td className="py-3 pe-4">
                           <Badge variant={msg.channel === "SMS" ? "default" : msg.channel === "EMAIL" ? "secondary" : "outline"}>
                             {msg.channel}
                           </Badge>
                         </td>
-                        <td className="py-3 pr-4 font-medium">{msg.recipient}</td>
-                        <td className="py-3 pr-4">{msg.subject}</td>
-                        <td className="py-3 pr-4">
+                        <td className="py-3 pe-4 font-medium"><bdi>{msg.recipient}</bdi></td>
+                        <td className="py-3 pe-4"><bdi>{msg.subject}</bdi></td>
+                        <td className="py-3 pe-4">
                           <Badge variant={msg.status === "SENT" ? "default" : msg.status === "FAILED" ? "destructive" : "secondary"}>
-                            {msg.status}
+                            {msg.status === "SENT" ? t("people.communication.sent") : msg.status === "FAILED" ? t("people.communication.failedStatus") : t("people.communication.pendingStatus")}
                           </Badge>
                         </td>
                         <td className="py-3 text-muted-foreground">
-                          {new Date(msg.sentAt).toLocaleString()}
+                          <bdi dir="ltr">{new Date(msg.sentAt).toLocaleString()}</bdi>
                         </td>
                       </tr>
                     ))}
@@ -88,22 +90,22 @@ export default function CommunicationPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Send size={18} />
-                Delivery Summary
+                {t("people.communication.deliverySummary")}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="rounded-lg border p-4 text-center">
                   <p className="text-2xl font-bold">3</p>
-                  <p className="text-sm text-muted-foreground">Delivered</p>
+                  <p className="text-sm text-muted-foreground">{t("people.communication.delivered")}</p>
                 </div>
                 <div className="rounded-lg border p-4 text-center">
                   <p className="text-2xl font-bold">1</p>
-                  <p className="text-sm text-muted-foreground">Failed</p>
+                  <p className="text-sm text-muted-foreground">{t("people.communication.failed")}</p>
                 </div>
                 <div className="rounded-lg border p-4 text-center">
                   <p className="text-2xl font-bold">1</p>
-                  <p className="text-sm text-muted-foreground">Pending</p>
+                  <p className="text-sm text-muted-foreground">{t("people.communication.pending")}</p>
                 </div>
               </div>
             </CardContent>

@@ -15,6 +15,7 @@ import { currentEnrollment, studentFullName } from "@/lib/api/mappers";
 import { toTitleCase } from "@/lib/text";
 import { ageFromDob, academicErrorMessage, formatAcademicDate } from "@/lib/format";
 import { STUDENT_STATUSES, studentStatusBadgeVariant } from "@/lib/student-status";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 /**
  * Mirrors the Academic Affairs "Students" directory (components/students/
@@ -30,6 +31,7 @@ export function StudentsDirectoryClient({
   initialError?: string;
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const [data, setData] = React.useState(initialData);
   const [search, setSearch] = React.useState("");
   const [page, setPage] = React.useState(1);
@@ -73,7 +75,7 @@ export function StudentsDirectoryClient({
       setData(result);
       setPage(nextPage);
     } catch (cause) {
-      setError(academicErrorMessage(cause, "Unable to load students"));
+      setError(academicErrorMessage(cause, t("students.errorLoad")));
     } finally {
       setLoading(false);
     }
@@ -88,9 +90,9 @@ export function StudentsDirectoryClient({
       !!schoolClass.track;
     return (
       <span className="inline-flex items-center gap-1.5">
-        <span className="text-sm">{schoolClass.className}</span>
+        <span className="text-sm"><bdi>{schoolClass.className}</bdi></span>
         {showTrack ? (
-          <Badge variant="outline">{schoolClass.track === "SCIENCE" ? "Science" : "Art"}</Badge>
+          <Badge variant="outline">{schoolClass.track === "SCIENCE" ? t("students.science") : t("students.art")}</Badge>
         ) : null}
       </span>
     );
@@ -103,7 +105,7 @@ export function StudentsDirectoryClient({
     const parents = [student.fatherFullname, student.motherFullname]
       .filter(Boolean)
       .map((name) => toTitleCase(name as string));
-    const phone = student.phone ? <span className="font-mono text-xs">{student.phone}</span> : null;
+    const phone = student.phone ? <bdi dir="ltr" className="font-mono text-xs tabular-nums">{student.phone}</bdi> : null;
     if (parents.length === 0 && !phone) return "—";
     return (
       <span className="text-sm">
@@ -119,23 +121,23 @@ export function StudentsDirectoryClient({
       <span className="text-sm">
         {student.gender ?? "—"}
         <span className="block text-muted-foreground">
-          {age != null ? `Age ${age}` : student.dateOfBirth ? formatAcademicDate(student.dateOfBirth) : "—"}
+          {age != null ? t("students.ageValue", { age }) : student.dateOfBirth ? <bdi dir="ltr">{formatAcademicDate(student.dateOfBirth)}</bdi> : "—"}
         </span>
       </span>
     );
   }
 
   const columns: Column<ApiStudent>[] = [
-    { id: "roleNumber", header: "Roll No", accessor: (student) => <span className="font-mono text-xs tracking-wider">{student.roleNumber}</span>, sortable: true },
+    { id: "roleNumber", header: t("students.rollNo"), accessor: (student) => <bdi dir="ltr" className="font-mono text-xs tracking-wider tabular-nums">{student.roleNumber}</bdi>, sortable: true },
     {
       id: "name",
-      header: "Name",
+      header: t("people.colName"),
       accessor: (student) => (
         <span className="flex items-center gap-2.5 min-w-0">
           <StudentAvatar student={student} size="sm" />
           <span className="min-w-0">
             <span className="font-medium truncate min-w-0 block">{toTitleCase(studentFullName(student))}</span>
-            <Badge variant="outline" className="mt-0.5">{student.roleNumber}</Badge>
+            <Badge variant="outline" className="mt-0.5"><bdi dir="ltr" className="tabular-nums">{student.roleNumber}</bdi></Badge>
           </span>
         </span>
       ),
@@ -143,22 +145,22 @@ export function StudentsDirectoryClient({
     },
     {
       id: "level",
-      header: "Education Level",
+      header: t("students.educationLevel"),
       accessor: (student) => <span className="text-sm">{student.educationLevel ?? "—"}</span>,
       sortable: true,
     },
-    { id: "className", header: "Class", accessor: (student) => classCell(student) },
-    { id: "guardian", header: "Guardian / Parent", accessor: (student) => guardianCell(student) },
-    { id: "demographics", header: "Gender & Age", accessor: (student) => demographicsCell(student) },
+    { id: "className", header: t("students.class"), accessor: (student) => classCell(student) },
+    { id: "guardian", header: t("students.guardianParent"), accessor: (student) => guardianCell(student) },
+    { id: "demographics", header: t("students.genderAge"), accessor: (student) => demographicsCell(student) },
     {
       id: "status",
-      header: "Status",
+      header: t("people.colStatus"),
       accessor: (student) => <Badge variant={studentStatusBadgeVariant(student.status)}>{student.status}</Badge>,
       sortable: true,
     },
     {
       id: "actions",
-      header: "Actions",
+      header: t("people.colActions"),
       accessor: (student) => (
         <Button
           type="button"
@@ -169,7 +171,7 @@ export function StudentsDirectoryClient({
             router.push(`/academic/students/${student.id}`);
           }}
         >
-          <Eye size={14} /> View Profile
+          <Eye size={14} aria-hidden /> {t("students.viewProfile")}
         </Button>
       ),
     },
@@ -189,18 +191,18 @@ export function StudentsDirectoryClient({
     <div className="space-y-4">
       <div className="flex flex-wrap gap-3 justify-between items-center">
         <div>
-          <h1 className="text-xl font-semibold">Students Directory</h1>
-          <p className="text-sm text-muted-foreground">View-only master list of enrolled students across all grade levels.</p>
+          <h1 className="text-xl font-semibold">{t("students.directoryTitle")}</h1>
+          <p className="text-sm text-muted-foreground">{t("students.directorySubtitle")}</p>
         </div>
       </div>
 
       <form className="flex flex-col gap-2 sm:flex-row sm:flex-wrap" onSubmit={(event) => { event.preventDefault(); void load(1); }}>
         <div className="relative flex-1 max-w-sm">
-          <Search size={16} className="absolute left-2.5 top-2.5 text-muted-foreground" aria-hidden />
-          <Input placeholder="Search name or roll number" value={search} onChange={(event) => setSearch(event.target.value)} className="pl-8" aria-label="Search students" />
+          <Search size={16} className="absolute start-2.5 top-2.5 text-muted-foreground" aria-hidden />
+          <Input placeholder={t("students.searchPlaceholder")} value={search} onChange={(event) => setSearch(event.target.value)} className="ps-8" aria-label={t("students.searchAria")} />
         </div>
-        <Button type="submit" disabled={loading}>{loading ? "Searching…" : "Search"}</Button>
-        {search ? <Button type="button" variant="ghost" onClick={() => { setSearch(""); void load(1); }}>Clear</Button> : null}
+        <Button type="submit" disabled={loading}>{loading ? t("students.searching") : t("common.search")}</Button>
+        {search ? <Button type="button" variant="ghost" onClick={() => { setSearch(""); void load(1); }}>{t("students.clear")}</Button> : null}
       </form>
 
       <div className="flex flex-wrap gap-2">
@@ -208,30 +210,30 @@ export function StudentsDirectoryClient({
           value={levelFilter}
           onChange={(event) => { const v = event.target.value; setLevelFilter(v); void load(1, { level: v, grade: gradeFilter, classId: classFilter, status: statusFilter }); }}
           className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
-          aria-label="Filter by education level"
+          aria-label={t("students.filterLevelAria")}
         >
-          <option value="ALL">All Levels</option>
-          <option value="SECONDARY">Secondary</option>
-          <option value="INTERMEDIATE">Intermediate</option>
+          <option value="ALL">{t("students.allLevels")}</option>
+          <option value="SECONDARY">{t("students.secondary")}</option>
+          <option value="INTERMEDIATE">{t("students.intermediate")}</option>
         </select>
         <select
           value={gradeFilter}
           onChange={(event) => { const v = event.target.value; setGradeFilter(v); void load(1, { level: levelFilter, grade: v, classId: classFilter, status: statusFilter }); }}
           className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
-          aria-label="Filter by grade"
+          aria-label={t("students.filterGradeAria")}
         >
-          <option value="ALL">All Grades</option>
+          <option value="ALL">{t("students.allGrades")}</option>
           {grades.map((g) => (
-            <option key={g} value={g}>Grade {g}</option>
+            <option key={g} value={g}>{t("students.gradeValue", { grade: g })}</option>
           ))}
         </select>
         <select
           value={classFilter}
           onChange={(event) => { const v = event.target.value; setClassFilter(v); void load(1, { level: levelFilter, grade: gradeFilter, classId: v, status: statusFilter }); }}
           className="h-9 rounded-lg border border-input bg-background px-3 text-sm max-w-xs"
-          aria-label="Filter by class"
+          aria-label={t("students.filterClassAria")}
         >
-          <option value="ALL">All Classes</option>
+          <option value="ALL">{t("students.allClasses")}</option>
           {classOptions.map((c) => (
             <option key={c.id} value={c.id}>{c.className}</option>
           ))}
@@ -240,9 +242,9 @@ export function StudentsDirectoryClient({
           value={statusFilter}
           onChange={(event) => { const v = event.target.value; setStatusFilter(v); void load(1, { level: levelFilter, grade: gradeFilter, classId: classFilter, status: v }); }}
           className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
-          aria-label="Filter by status"
+          aria-label={t("students.filterStatusAria")}
         >
-          <option value="ALL">All Statuses</option>
+          <option value="ALL">{t("students.allStatuses")}</option>
           {STUDENT_STATUSES.map((s) => (
             <option key={s} value={s}>{s}</option>
           ))}
@@ -252,7 +254,7 @@ export function StudentsDirectoryClient({
       {error ? <div role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">{error}</div> : null}
 
       {data.data.length === 0 && !loading ? (
-        <EmptyState title="No students found" description={search ? "Try a different search." : "No student records match the current filters."} />
+        <EmptyState title={t("academic.students.noRecords")} description={search ? t("students.tryDifferentSearch") : t("students.noMatching")} />
       ) : (
         <DataTable
           data={data.data}
@@ -260,12 +262,12 @@ export function StudentsDirectoryClient({
           getRowId={(student) => student.id}
           onRowClick={(student) => router.push(`/academic/students/${student.id}`)}
           pageSize={50}
-          emptyTitle="No students"
-          emptyDescription="No student records match the current filters."
+          emptyTitle={t("students.noStudents")}
+          emptyDescription={t("students.noMatching")}
         />
       )}
 
-      {data.total > data.limit ? <div className="flex flex-wrap items-center justify-end gap-2 text-sm"><Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => void load(page - 1)}>Previous</Button><span>Page {page} of {totalPages}</span><Button variant="outline" size="sm" disabled={page >= totalPages || loading} onClick={() => void load(page + 1)}>Next</Button></div> : null}
+      {data.total > data.limit ? <div className="flex flex-wrap items-center justify-end gap-2 text-sm"><Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => void load(page - 1)}>{t("common.previous")}</Button><span>{t("students.pageOf", { page, total: totalPages })}</span><Button variant="outline" size="sm" disabled={page >= totalPages || loading} onClick={() => void load(page + 1)}>{t("common.next")}</Button></div> : null}
     </div>
   );
 }

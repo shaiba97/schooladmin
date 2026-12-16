@@ -21,6 +21,7 @@ import { listStudents } from "@/lib/api/students";
 import { studentFullName } from "@/lib/api/mappers";
 import { academicErrorMessage } from "@/lib/format";
 import type { ApiExam, ApiHall, ApiRoomAssignment, ApiStudent } from "@/lib/api/types";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 function hallRoomNumber(hallName: string): string | null {
   const match = hallName.match(/Room (\d+)$/);
@@ -40,6 +41,7 @@ function studentClassIds(student: ApiStudent): string[] {
  * classes. Saving replaces the room's candidate list in seat order.
  */
 export function RoomSeatingClient({ hallId }: { hallId: string }) {
+  const { t } = useI18n();
   const [hall, setHall] = React.useState<ApiHall | null>(null);
   const [exams, setExams] = React.useState<ApiExam[]>([]);
   const [students, setStudents] = React.useState<ApiStudent[]>([]);
@@ -63,7 +65,7 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
     ]).then(([hallResult, examsResult, studentsResult]) => {
       if (cancelled) return;
       if (hallResult.status === "rejected") {
-        setLoadError(academicErrorMessage(hallResult.reason, "Unable to load this room."));
+        setLoadError(academicErrorMessage(hallResult.reason, t("exams.seating.errLoadRoom")));
       } else {
         setHall(hallResult.value);
       }
@@ -78,7 +80,7 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [hallId]);
+  }, [hallId, t]);
 
   React.useEffect(() => {
     setAssignment(null);
@@ -105,13 +107,13 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
       })
       .catch((cause) => {
         if (!cancelled) {
-          setFormError(academicErrorMessage(cause, "Unable to load seating for this exam."));
+          setFormError(academicErrorMessage(cause, t("exams.seating.errLoadSeating")));
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [examId, hallId]);
+  }, [examId, hallId, t]);
 
   const roster = React.useMemo(() => {
     if (!examClassIds) return students;
@@ -132,7 +134,7 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
 
   async function handleSave() {
     if (!examId) {
-      setFormError("Select an exam first.");
+      setFormError(t("exams.seating.errSelectExam"));
       return;
     }
     setSaving(true);
@@ -142,17 +144,17 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
       if (assignment) await removeExamRoom(examId, assignment.id);
       if (checkedIds.length === 0) {
         setAssignment(null);
-        setSavedNotice("Seating cleared — no students are seated in this room for the exam.");
+        setSavedNotice(t("exams.seating.clearedNotice"));
       } else {
         const updated = await assignExamRoom(examId, { hallId, studentIds: checkedIds });
         setAssignment(updated);
         setCheckedIds((updated.students ?? []).map((row) => row.studentId));
         setSavedNotice(
-          `Seating saved — ${(updated.students ?? []).length} student(s) in this room for the exam.`,
+          t("exams.seating.savedNotice", { count: (updated.students ?? []).length }),
         );
       }
     } catch (cause) {
-      setFormError(academicErrorMessage(cause, "Seating could not be saved."));
+      setFormError(academicErrorMessage(cause, t("exams.seating.errSave")));
       listExamRooms(examId)
         .then((rooms) => {
           const mine = rooms.find((room) => room.hallId === hallId) ?? null;
@@ -180,9 +182,9 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
         role="alert"
         className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-destructive"
       >
-        <p className="font-medium">Room not found</p>
+        <p className="font-medium">{t("exams.seating.notFound")}</p>
         <Link href="/school/admin/exams/rooms" className="mt-2 inline-block text-sm underline">
-          Back to rooms
+          {t("exams.seating.backToRooms")}
         </Link>
       </div>
     );
@@ -199,24 +201,25 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
             href="/school/admin/exams/rooms"
             className="-ms-2 mb-1 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft size={14} aria-hidden /> Rooms
+            <ArrowLeft size={14} aria-hidden className="rtl:-scale-x-100" /> {t("exams.seating.rooms")}
           </Link>
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Examination Center · Room Wizard
+            {t("exams.rooms.eyebrow")}
           </p>
           <h1 className="mt-1 text-xl font-semibold tracking-tight">
-            {hall.name}
+            <bdi>{hall.name}</bdi>
             {hallRoomNumber(hall.name) ? (
               <span className="font-normal text-muted-foreground">
-                {" "}
-                · Room #{hallRoomNumber(hall.name)}
+                {t("exams.seating.roomNumber", { number: hallRoomNumber(hall.name) ?? "" })}
               </span>
             ) : null}
           </h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <Badge variant={overCapacity ? "warning" : "outline"}>Capacity {hall.capacity}</Badge>
-            <span>{hall.type === "VIRTUAL" ? "Virtual room" : "Physical room"}</span>
-            {examId ? <span>· {seated} seated</span> : null}
+            <Badge variant={overCapacity ? "warning" : "outline"}>
+              {t("exams.rooms.capacityMeta", { capacity: hall.capacity })}
+            </Badge>
+            <span>{hall.type === "VIRTUAL" ? t("exams.seating.virtualRoom") : t("exams.seating.physicalRoom")}</span>
+            {examId ? <span>{t("exams.seating.seatedCount", { count: seated })}</span> : null}
           </p>
         </div>
       </div>
@@ -232,23 +235,23 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Exam context</CardTitle>
-          <CardDescription>Seating is allocated per exam — pick the exam this room serves.</CardDescription>
+          <CardTitle className="text-sm">{t("exams.seating.contextTitle")}</CardTitle>
+          <CardDescription>{t("exams.seating.contextDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           {exams.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No exams yet — schedule one in the{" "}
+              {t("exams.seating.noExamsA")}
               <Link href="/school/admin/exams/create" className="font-medium underline">
-                Exam Wizard
+                {t("exams.seating.examWizardLink")}
               </Link>
               .
             </p>
           ) : (
             <div className="space-y-2">
               <Select value={examId} onValueChange={setExamId}>
-                <SelectTrigger aria-label="Exam">
-                  <SelectValue placeholder="Select the exam" />
+                <SelectTrigger aria-label={t("exams.seating.examAria")}>
+                  <SelectValue placeholder={t("exams.seating.selectExam")} />
                 </SelectTrigger>
                 <SelectContent>
                   {exams.map((exam) => (
@@ -260,7 +263,7 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
               </Select>
               {examId && assignment ? (
                 <p className="text-xs text-muted-foreground">
-                  Currently seated: {seated} · seat order is alphabetical across the exam classes.
+                  {t("exams.seating.currentlySeated", { count: seated })}
                 </p>
               ) : null}
             </div>
@@ -272,11 +275,11 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <CardTitle className="text-sm">Seating allocation</CardTitle>
+              <CardTitle className="text-sm">{t("exams.seating.allocationTitle")}</CardTitle>
               <CardDescription>
                 {examClassIds
-                  ? "Students of the exam's classes are listed — check to seat, uncheck to unassign."
-                  : "Check students to seat them in this room; unchecking unassigns."}
+                  ? t("exams.seating.allocationDescScoped")
+                  : t("exams.seating.allocationDescAll")}
               </CardDescription>
             </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
@@ -289,8 +292,8 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
                 <Input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search students"
-                  aria-label="Search students"
+                  placeholder={t("exams.seating.searchPlaceholder")}
+                  aria-label={t("exams.seating.searchAria")}
                   className="ps-8"
                 />
               </div>
@@ -306,7 +309,7 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
                     )
                   }
                 >
-                  Seat all
+                  {t("exams.seating.seatAll")}
                 </Button>
                 <Button
                   type="button"
@@ -315,7 +318,7 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
                   disabled={checkedIds.length === 0 || saving}
                   onClick={() => setCheckedIds([])}
                 >
-                  Clear
+                  {t("exams.seating.clear")}
                 </Button>
               </div>
             </div>
@@ -325,10 +328,10 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
           {shownStudents.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {!examId
-                ? "Select an exam to list the students sitting for it."
+                ? t("exams.seating.emptyNoExam")
                 : students.length === 0
-                  ? "No active students found."
-                  : "No active students match the exam's classes."}
+                  ? t("exams.seating.emptyNoStudents")
+                  : t("exams.seating.emptyNoMatch")}
             </p>
           ) : (
             <div className="max-h-96 space-y-1.5 overflow-y-auto pe-1">
@@ -350,7 +353,7 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
                             : current.filter((id) => id !== student.id),
                         )
                       }
-                      aria-label={`${studentFullName(student)} in ${hall.name}`}
+                      aria-label={t("exams.seating.studentAria", { student: studentFullName(student), room: hall.name })}
                     />
                     <span className="min-w-0 flex-1 truncate font-medium">
                       {studentFullName(student)}
@@ -381,9 +384,9 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
             </p>
           ) : (
             <p className="text-xs text-muted-foreground">
-              {checkedIds.length} selected of {roster.length} eligible candidates.
+              {t("exams.seating.selectedOf", { selected: checkedIds.length, total: roster.length })}
               {checkedIds.length > hall.capacity ? (
-                <span className="text-amber-600"> This exceeds the room capacity.</span>
+                <span className="text-amber-600">{t("exams.seating.exceeds")}</span>
               ) : null}
             </p>
           )}
@@ -392,10 +395,10 @@ export function RoomSeatingClient({ hallId }: { hallId: string }) {
             <Button type="button" onClick={() => void handleSave()} disabled={saving || !examId}>
               {saving ? (
                 <>
-                  <Loader2 size={14} className="animate-spin" aria-hidden /> Saving…
+                  <Loader2 size={14} className="animate-spin" aria-hidden /> {t("exams.seating.saving")}
                 </>
               ) : (
-                "Save seating"
+                t("exams.seating.save")
               )}
             </Button>
           </div>

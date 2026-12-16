@@ -20,6 +20,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { ApiSchoolAdminOverview } from "@/lib/api/types";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 export type StaffPositionKey =
   | "FINANCIAL_AFFAIRS"
@@ -43,6 +45,17 @@ export const POSITION_LABEL: Record<StaffPositionKey, string> = {
 };
 
 const POSITION_KEYS = Object.keys(POSITION_LABEL) as StaffPositionKey[];
+
+export const POSITION_LABEL_KEYS: Record<StaffPositionKey, MessageKey> = {
+  FINANCIAL_AFFAIRS: "adm.staffPos.FINANCIAL_AFFAIRS",
+  ACADEMIC_AFFAIRS: "adm.staffPos.ACADEMIC_AFFAIRS",
+  RECEPTIONIST: "adm.staffPos.RECEPTIONIST",
+  TRANSPORT_COORDINATOR: "adm.staffPos.TRANSPORT_COORDINATOR",
+  PRINCIPAL: "adm.staffPos.PRINCIPAL",
+  JANITOR: "adm.staffPos.JANITOR",
+  LIBRARIAN: "adm.staffPos.LIBRARIAN",
+  CUSTOM: "adm.staffPos.CUSTOM",
+};
 
 /** Positions that receive portal login credentials. */
 export const SYSTEM_ACCESS_POSITIONS: StaffPositionKey[] = [
@@ -90,6 +103,7 @@ export function AddStaffModal({
   initial,
   allowedPositions = null,
 }: AddStaffModalProps) {
+  const { t } = useI18n();
   const [fullName, setFullName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [position, setPosition] = React.useState<StaffPositionKey>("RECEPTIONIST");
@@ -198,7 +212,7 @@ export function AddStaffModal({
       onSaved();
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to save");
+      setError(err instanceof ApiError ? err.message : t("adm.failedSave"));
     } finally {
       setSaving(false);
     }
@@ -208,7 +222,7 @@ export function AddStaffModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{initial ? "Edit Staff Member" : "Add Staff Member"}</DialogTitle>
+          <DialogTitle>{initial ? t("adm.editStaff") : t("adm.addStaff")}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-4">
           {error && (
@@ -216,23 +230,23 @@ export function AddStaffModal({
           )}
           <div className="rounded-md bg-muted p-3">
             <p className="text-sm text-muted-foreground">
-              {initial ? "Staff ID" : "Staff ID (auto-generated)"}
+              {initial ? t("adm.staffId") : t("adm.staffIdAuto")}
             </p>
             <p className="text-lg font-mono font-semibold">
-              {previewId || "…"}
+              <bdi dir="ltr">{previewId || "…"}</bdi>
             </p>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="staff-fullName">Full Name</Label>
+            <Label htmlFor="staff-fullName">{t("adm.fullName")}</Label>
             <Input
               id="staff-fullName"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Enter full name"
+              placeholder={t("adm.fullNamePlaceholder")}
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="staff-phone">Phone Number</Label>
+            <Label htmlFor="staff-phone">{t("adm.phoneNumber")}</Label>
             <Input
               id="staff-phone"
               value={phone}
@@ -241,60 +255,59 @@ export function AddStaffModal({
             />
           </div>
           <div className="space-y-2">
-            <Label>Position</Label>
+            <Label>{t("adm.position")}</Label>
             <Select value={position} onValueChange={(v) => { if (v) setPosition(v as StaffPositionKey); }}>
               <SelectTrigger>
-                <SelectValue placeholder="Select position" />
+                <SelectValue placeholder={t("adm.selectPosition")} />
               </SelectTrigger>
               <SelectContent>
                 {permittedKeys.map((k) => (
                   <SelectItem key={k} value={k}>
-                    {POSITION_LABEL[k]}
+                    {t(POSITION_LABEL_KEYS[k])}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             {tierLimited && (
               <p className="text-xs text-muted-foreground">
-                Positions are limited to the portals your school plan grants.
-                Position assignments outside the plan are refused.
+                {t("adm.tierLimited")}
               </p>
             )}
           </div>
           {needsCustomTitle && (
             <div className="space-y-2">
-              <Label htmlFor="staff-custom">Custom Position Name</Label>
+              <Label htmlFor="staff-custom">{t("adm.customPositionName")}</Label>
               <Input
                 id="staff-custom"
                 value={customTitle}
                 onChange={(e) => setCustomTitle(e.target.value)}
-                placeholder="Enter custom position name"
+                placeholder={t("adm.customPositionPlaceholder")}
               />
             </div>
           )}
           {needsAccess && !initial && (
             <div className="space-y-4 rounded-md border p-3">
-              <p className="text-sm font-medium">System Access / Credentials</p>
+              <p className="text-sm font-medium">{t("adm.systemAccess")}</p>
               <p className="text-xs text-muted-foreground">
-                Login credential is the Staff ID above plus the password below.
+                {t("adm.systemAccessDesc")}
               </p>
               <div className="space-y-2">
-                <Label htmlFor="staff-password">Password</Label>
+                <Label htmlFor="staff-password">{t("adm.password")}</Label>
                 <div className="relative">
                   <Input
                     id="staff-password"
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 8 characters"
-                    className="pr-10"
+                    placeholder={t("adm.passwordPlaceholder")}
+                    className="pe-10"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                    className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                   >
-                    {showPassword ? "Hide" : "Show"}
+                    {showPassword ? t("adm.hide") : t("adm.show")}
                   </button>
                 </div>
               </div>
@@ -302,17 +315,17 @@ export function AddStaffModal({
           )}
           {createdId && (
             <div className="rounded-md bg-muted p-3">
-              <p className="text-sm text-muted-foreground">Generated Staff ID</p>
-              <p className="text-lg font-mono font-semibold">{createdId}</p>
+              <p className="text-sm text-muted-foreground">{t("adm.generatedStaffId")}</p>
+              <p className="text-lg font-mono font-semibold"><bdi dir="ltr">{createdId}</bdi></p>
             </div>
           )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button onClick={() => void save()} disabled={!canSave}>
-            {saving ? "Saving..." : initial ? "Update" : "Create"}
+            {saving ? t("adm.savingDots") : initial ? t("adm.update") : t("adm.create")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/chart";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 const PALETTE = [
   "var(--dashboard-slice-1)",
@@ -49,6 +50,7 @@ export function EnrollmentDistributionChart({
   total: number;
   loading: boolean;
 }) {
+  const { t, locale } = useI18n();
   const hasData = slices.length > 0 && total > 0;
 
   return (
@@ -61,9 +63,9 @@ export function EnrollmentDistributionChart({
           >
             <Users size={14} className="text-foreground" />
           </span>
-          Enrollment distribution
+          {t("dashboard.enrollmentTitle")}
         </CardTitle>
-        <CardDescription>Active students grouped by education tier.</CardDescription>
+        <CardDescription>{t("dashboard.enrollmentDesc")}</CardDescription>
       </CardHeader>
       <CardContent className="p-4">
         {loading ? (
@@ -76,7 +78,7 @@ export function EnrollmentDistributionChart({
                   content={
                     <ChartTooltipContent
                       hideLabel
-                      formatter={(value) => `${Number(value).toLocaleString("en-GB")} students`}
+                      formatter={(value) => t("dashboard.enrollmentStudentsCount", { count: Number(value).toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB") })}
                     />
                   }
                 />
@@ -104,17 +106,17 @@ export function EnrollmentDistributionChart({
                     style={{ backgroundColor: PALETTE[index % PALETTE.length] }}
                   />
                   {slice.name}
-                  <span className="tabular-nums text-muted-foreground">{slice.count}</span>
+                  <span className="tabular-nums text-muted-foreground"><bdi dir="ltr">{slice.count}</bdi></span>
                 </Badge>
               ))}
-              {slices.length > 4 ? <Badge variant="muted">+{slices.length - 4} more</Badge> : null}
+              {slices.length > 4 ? <Badge variant="muted"><bdi dir="ltr">{t("dashboard.enrollmentMore", { count: slices.length - 4 })}</bdi></Badge> : null}
             </div>
           </>
         ) : (
           <EmptyState
             icon={PieChartIcon}
-            title="No enrollment data yet"
-            description="Tier distribution appears once students with active enrollments are recorded."
+            title={t("dashboard.enrollmentEmptyTitle")}
+            description={t("dashboard.enrollmentEmptyDesc")}
           />
         )}
       </CardContent>

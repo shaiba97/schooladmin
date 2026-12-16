@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import { portalLabel, subscriptionStatusLabel } from "@/components/admin/school-labels";
 
 const STATUS_VARIANT = {
   ACTIVE: "default",
@@ -84,6 +86,7 @@ export function SubscriptionCard({
     portals: string[];
   }>;
 }) {
+  const { t } = useI18n();
   const [asking, setAsking] = React.useState(false);
   const [note, setNote] = React.useState("");
   const [sending, setSending] = React.useState(false);
@@ -98,11 +101,11 @@ export function SubscriptionCard({
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Subscription</CardTitle>
+          <CardTitle className="text-sm">{t("adm.subscription")}</CardTitle>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            This school has no licence yet. Contact platform support to set one up.
+            {t("adm.noLicence")}
           </p>
         </CardContent>
       </Card>
@@ -112,10 +115,10 @@ export function SubscriptionCard({
   const days = subscription.daysRemaining;
   const remaining =
     days === null
-      ? "no end date"
+      ? t("adm.noEndDate")
       : days < 0
-        ? `expired ${Math.abs(days)} days ago`
-        : `${days} days remaining`;
+        ? t("adm.expiredAgo", { days: Math.abs(days) })
+        : t("adm.daysRemaining", { days });
 
   async function send() {
     setSending(true);
@@ -126,7 +129,7 @@ export function SubscriptionCard({
       setAsking(false);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "The request could not be sent.",
+        err instanceof ApiError ? err.message : t("adm.errorSendRequest"),
       );
     } finally {
       setSending(false);
@@ -142,7 +145,7 @@ export function SubscriptionCard({
             <div className="flex items-center gap-2">
               <Badge variant="outline">{subscription.tier}</Badge>
               <Badge variant={STATUS_VARIANT[subscription.subscriptionStatus]}>
-                {subscription.subscriptionStatus.replace(/_/g, " ")}
+                {subscriptionStatusLabel(subscription.subscriptionStatus, t)}
               </Badge>
             </div>
           </div>
@@ -150,28 +153,28 @@ export function SubscriptionCard({
         <CardContent>
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex flex-col gap-1">
-              <dt className="text-xs text-muted-foreground">Monthly amount</dt>
+              <dt className="text-xs text-muted-foreground">{t("adm.monthlyAmount")}</dt>
               <dd className="font-mono text-lg">
-                {money(subscription.monthlyPrice, subscription.currency)}
+                <bdi dir="ltr">{money(subscription.monthlyPrice, subscription.currency)}</bdi>
               </dd>
               <dd className="text-xs text-muted-foreground">
-                {moneyWhole(subscription.yearlyPrice, subscription.currency)} a year
+                {t("adm.perYear", { amount: moneyWhole(subscription.yearlyPrice, subscription.currency) })}
               </dd>
             </div>
             <div className="flex flex-col gap-1">
-              <dt className="text-xs text-muted-foreground">Licensed students</dt>
+              <dt className="text-xs text-muted-foreground">{t("adm.licensedStudents")}</dt>
               <dd className="font-mono text-lg">{subscription.studentCount}</dd>
             </div>
             <div className="flex flex-col gap-1">
-              <dt className="text-xs text-muted-foreground">Started</dt>
+              <dt className="text-xs text-muted-foreground">{t("adm.started")}</dt>
               <dd className="font-mono text-sm">
-                {formatDate(subscription.startedAt)}
+                <bdi dir="ltr">{formatDate(subscription.startedAt)}</bdi>
               </dd>
             </div>
             <div className="flex flex-col gap-1">
-              <dt className="text-xs text-muted-foreground">Expires</dt>
+              <dt className="text-xs text-muted-foreground">{t("adm.expires")}</dt>
               <dd className="font-mono text-sm">
-                {formatDate(subscription.expiresAt)}
+                <bdi dir="ltr">{formatDate(subscription.expiresAt)}</bdi>
               </dd>
               <dd
                 className={`text-xs ${
@@ -188,13 +191,13 @@ export function SubscriptionCard({
           {subscription.subscriptionStatus === "EXPIRING_SOON" ? (
             <p className="mt-4 flex items-center gap-2 text-sm text-amber-600 dark:text-amber-500">
               <CalendarClock size={15} aria-hidden />
-              This plan ends soon. Renew it to keep every portal available.
+              {t("adm.expiringSoon")}
             </p>
           ) : null}
 
           {sent ? (
             <p className="mt-4 text-sm text-muted-foreground">
-              Your request was sent to platform support.
+              {t("adm.requestSent")}
             </p>
           ) : null}
 
@@ -213,7 +216,7 @@ export function SubscriptionCard({
                 setAsking(true);
               }}
             >
-              Request tier change
+              {t("adm.requestTierChange")}
             </Button>
           </div>
         </CardContent>
@@ -221,7 +224,7 @@ export function SubscriptionCard({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Portals your plan includes</CardTitle>
+          <CardTitle className="text-sm">{t("adm.portalsIncluded")}</CardTitle>
         </CardHeader>
         <CardContent>
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -239,10 +242,10 @@ export function SubscriptionCard({
                 ) : (
                   <Lock size={15} aria-hidden />
                 )}
-                <span className="capitalize">{row.portal.toLowerCase()}</span>
+                <span className="capitalize">{portalLabel(row.portal, t)}</span>
                 {!row.unlocked ? (
-                  <Badge variant="outline" className="ml-auto text-[10px]">
-                    Upgrade
+                  <Badge variant="outline" className="ms-auto text-[10px]">
+                    {t("adm.upgrade")}
                   </Badge>
                 ) : null}
               </li>
@@ -310,6 +313,7 @@ function RequestTierDialog({
   sending: boolean;
   error: string | null;
 }) {
+  const { t } = useI18n();
   const choices = upgrades.filter((entry) => entry.code !== currentTier);
   const chosen = choices.find((entry) => entry.id === planId);
   const due = chosen ? chosen.yearlyPrice * years : 0;
@@ -318,15 +322,14 @@ function RequestTierDialog({
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Request a tier change</DialogTitle>
+          <DialogTitle>{t("adm.requestTierDialog")}</DialogTitle>
           <DialogDescription>
-            Your plan is set by the platform. Pick the tier you need and
-            platform support will arrange the change.
+            {t("adm.requestTierDesc")}
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="tier-target">Tier</Label>
+          <Label htmlFor="tier-target">{t("adm.tier")}</Label>
           <select
             id="tier-target"
             className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed dark:bg-input/30"
@@ -334,7 +337,7 @@ function RequestTierDialog({
             onChange={(event) => onPlanChange(event.target.value)}
           >
             <option value="" disabled>
-              Choose a tier
+              {t("adm.chooseTier")}
             </option>
             {choices.map((entry) => (
               <option key={entry.id} value={entry.id}>
@@ -344,16 +347,18 @@ function RequestTierDialog({
           </select>
           {chosen ? (
             <p className="text-xs text-muted-foreground">
-              {money(chosen.yearlyPrice, chosen.currency)} a year,{" "}
-              {money(chosen.monthlyPrice, chosen.currency)} a month ·{" "}
-              {chosen.portals.length} portals
+              {t("adm.tierSummary", {
+                yearly: money(chosen.yearlyPrice, chosen.currency),
+                monthly: money(chosen.monthlyPrice, chosen.currency),
+                count: chosen.portals.length,
+              })}
             </p>
           ) : null}
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="tier-years">Term</Label>
-          <div className="flex gap-1" role="group" aria-label="Term in years">
+          <Label htmlFor="tier-years">{t("adm.term")}</Label>
+          <div className="flex gap-1" role="group" aria-label={t("adm.termYearsAria")}>
             {TERM_YEARS.map((option) => (
               <Button
                 key={option}
@@ -363,24 +368,24 @@ function RequestTierDialog({
                 onClick={() => onYearsChange(option)}
                 aria-pressed={years === option}
               >
-                {option} {option === 1 ? "year" : "years"}
+                {option === 1 ? t("adm.yearOne") : t("adm.yearsMany", { count: option })}
               </Button>
             ))}
           </div>
           {chosen && due > 0 ? (
             <p className="text-xs text-muted-foreground">
-              {moneyWhole(due, chosen.currency)} due for the term.
+              {t("adm.dueForTerm", { amount: moneyWhole(due, chosen.currency) })}
             </p>
           ) : null}
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="tier-note">Anything else?</Label>
+          <Label htmlFor="tier-note">{t("adm.anythingElse")}</Label>
           <Textarea
             id="tier-note"
             value={note}
             onChange={(event) => onNoteChange(event.target.value)}
-            placeholder="We added a transport fleet and need that portal."
+            placeholder={t("adm.termNotePlaceholder")}
             rows={3}
           />
         </div>
@@ -393,14 +398,14 @@ function RequestTierDialog({
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button
             type="button"
             onClick={() => onSend()}
             disabled={sending || !planId}
           >
-            {sending ? "Sending…" : "Send request"}
+            {sending ? t("adm.sending") : t("adm.sendRequest")}
           </Button>
         </DialogFooter>
       </DialogContent>

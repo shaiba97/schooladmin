@@ -7,15 +7,19 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ApiExam, ApiExamSubject, ApiStudentResult } from "@/lib/api/types";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
-const GRADE_LABELS: Record<number, string> = {
-  1: "1st Secondary",
-  2: "2nd Secondary",
-  3: "3rd Secondary",
-  6: "6th Intermediate",
-  7: "7th Intermediate",
-  8: "8th Intermediate",
-  9: "9th Intermediate",
+type Translator = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+const GRADE_KEYS: Record<number, MessageKey> = {
+  1: "exams.grade1",
+  2: "exams.grade2",
+  3: "exams.grade3",
+  6: "exams.grade6",
+  7: "exams.grade7",
+  8: "exams.grade8",
+  9: "exams.grade9",
 };
 
 function toNumber(value: number | string | null | undefined): number | null {
@@ -24,20 +28,22 @@ function toNumber(value: number | string | null | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function levelLabel(level: string | null | undefined): string {
-  if (level === "SECONDARY") return "Secondary";
-  if (level === "INTERMEDIATE") return "Intermediate";
-  return "Unassigned level";
+function levelLabel(level: string | null | undefined, t: Translator): string {
+  if (level === "SECONDARY") return t("exams.lvlSecondary");
+  if (level === "INTERMEDIATE") return t("exams.lvlIntermediate");
+  return t("exams.res.unassignedLevel");
 }
 
-function gradeLabel(grade: number | null | undefined): string {
-  if (grade == null) return "Unassigned grade";
-  return GRADE_LABELS[grade] ?? `Grade ${grade}`;
+function gradeLabel(grade: number | null | undefined, t: Translator): string {
+  if (grade == null) return t("exams.res.unassignedGrade");
+  return GRADE_KEYS[grade] ? t(GRADE_KEYS[grade]) : t("exams.gradeValue", { grade });
 }
 
-function studentName(result: ApiStudentResult): string {
+function studentName(result: ApiStudentResult, t: Translator): string {
   const name = result.student;
-  return [name?.firstName, name?.lastName].filter(Boolean).join(" ").trim() || "Unnamed student";
+  return (
+    [name?.firstName, name?.lastName].filter(Boolean).join(" ").trim() || t("exams.res.unnamedStudent")
+  );
 }
 
 type MatrixRow = {
@@ -61,8 +67,8 @@ type GradeGroup = {
   columns: MatrixColumn[];
 };
 
-function subjectName(subject: ApiExamSubject): string {
-  return subject.classSubject?.subject?.name ?? "Subject";
+function subjectName(subject: ApiExamSubject, t: Translator): string {
+  return subject.classSubject?.subject?.name ?? t("exams.subject");
 }
 
 /**
@@ -71,6 +77,7 @@ function subjectName(subject: ApiExamSubject): string {
  * are columns — the same shape as the Results Wizard.
  */
 export function ExamResultsSection({ exam }: { exam: ApiExam }) {
+  const { t } = useI18n();
   const groups = React.useMemo<GradeGroup[]>(() => {
     const map = new Map<
       string,
@@ -93,7 +100,7 @@ export function ExamResultsSection({ exam }: { exam: ApiExam }) {
         map.set(key, group);
       }
 
-      const name = subjectName(subject);
+      const name = subjectName(subject, t);
       const maxMarks = toNumber(subject.maxMarks);
       const existingColumn = group.columnMap.get(name);
       if (!existingColumn) {
@@ -109,7 +116,7 @@ export function ExamResultsSection({ exam }: { exam: ApiExam }) {
         if (!row) {
           row = {
             studentId,
-            name: studentName(result),
+            name: studentName(result, t),
             roleNumber: result.student?.roleNumber ?? "—",
             classNames: new Set(),
             bySubject: new Map(),
@@ -141,19 +148,19 @@ export function ExamResultsSection({ exam }: { exam: ApiExam }) {
         columns: [...group.columnMap.values()].sort((a, b) => a.name.localeCompare(b.name)),
       }))
       .filter((group) => group.rows.length > 0);
-  }, [exam]);
+  }, [exam, t]);
 
   if (groups.length === 0) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Results by grade</CardTitle>
+          <CardTitle className="text-sm">{t("exams.res.title")}</CardTitle>
         </CardHeader>
         <CardContent>
           <EmptyState
             icon={ClipboardList}
-            title="No results recorded yet"
-            description="No marks have been entered for this exam's subject papers."
+            title={t("exams.res.emptyTitle")}
+            description={t("exams.res.emptyDesc")}
           />
         </CardContent>
       </Card>
@@ -163,10 +170,9 @@ export function ExamResultsSection({ exam }: { exam: ApiExam }) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm">Results by grade</CardTitle>
+        <CardTitle className="text-sm">{t("exams.res.title")}</CardTitle>
         <p className="text-xs text-muted-foreground">
-          Students from every class of the grade share one matrix. Open a student for the full
-          performance report.
+          {t("exams.res.desc")}
         </p>
       </CardHeader>
       <CardContent className="space-y-6">
@@ -182,19 +188,21 @@ export function ExamResultsSection({ exam }: { exam: ApiExam }) {
             <section key={group.key} className="space-y-2">
               <header className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold">{gradeLabel(group.grade)}</h3>
-                  <Badge variant="secondary">{levelLabel(group.level)}</Badge>
+                  <h3 className="text-sm font-semibold">{gradeLabel(group.grade, t)}</h3>
+                  <Badge variant="secondary">{levelLabel(group.level, t)}</Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {group.rows.length} student{group.rows.length === 1 ? "" : "s"} ×{" "}
-                  {group.columns.length} subject{group.columns.length === 1 ? "" : "s"}
+                  {t("exams.res.counts", {
+                    students: group.rows.length,
+                    subjects: group.columns.length,
+                  })}
                 </p>
               </header>
               <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/40">
                     <tr className="border-b text-xs uppercase tracking-wider text-muted-foreground">
-                      <th className="py-2 pe-3 ps-3 text-start font-medium">Student full name</th>
+                      <th className="py-2 pe-3 ps-3 text-start font-medium">{t("exams.colStudent")}</th>
                       {group.columns.map((column) => (
                         <th
                           key={column.name}
@@ -202,12 +210,12 @@ export function ExamResultsSection({ exam }: { exam: ApiExam }) {
                         >
                           <p className="whitespace-nowrap">{column.name}</p>
                           <p className="mt-0.5 whitespace-nowrap text-[10px] font-normal normal-case tracking-normal">
-                            Max {column.maxMarks ?? "—"}
+                            {t("exams.res.maxCol", { max: column.maxMarks ?? "—" })}
                           </p>
                         </th>
                       ))}
                       <th className="w-10 py-2 pe-3 text-end font-medium">
-                        <span className="sr-only">Report</span>
+                        <span className="sr-only">{t("exams.res.report")}</span>
                       </th>
                     </tr>
                   </thead>
@@ -219,7 +227,7 @@ export function ExamResultsSection({ exam }: { exam: ApiExam }) {
                             href={`/school/admin/exams/results/students/${row.studentId}`}
                             className="font-medium hover:underline"
                           >
-                            {row.name}
+                            <bdi>{row.name}</bdi>
                           </Link>
                           <p className="text-xs text-muted-foreground">
                             {row.roleNumber}
@@ -248,7 +256,7 @@ export function ExamResultsSection({ exam }: { exam: ApiExam }) {
                         <td className="py-2 pe-3 text-end">
                           <Link
                             href={`/school/admin/exams/results/students/${row.studentId}`}
-                            aria-label={`Open ${row.name}'s performance report`}
+                            aria-label={t("exams.res.reportAria", { name: row.name })}
                             className="inline-flex text-muted-foreground hover:text-foreground"
                           >
                             <ExternalLink size={14} aria-hidden />
@@ -257,7 +265,7 @@ export function ExamResultsSection({ exam }: { exam: ApiExam }) {
                       </tr>
                     ))}
                     <tr className="bg-muted/30">
-                      <td className="py-2 pe-3 ps-3 font-medium">Total marks shown</td>
+                      <td className="py-2 pe-3 ps-3 font-medium">{t("exams.res.totalShown")}</td>
                       {group.columns.map((column) => (
                         <td
                           key={column.name}

@@ -119,21 +119,36 @@ export function applySchoolDays(
 }
 
 /** "Mon 13/10" style header. */
-export function dayHeaderLabel(column: AttendanceDayColumn): string {
-  return `${column.weekday} ${column.dateLabel}`;
+export function dayHeaderLabel(column: AttendanceDayColumn, locale: string = "en"): string {
+  if (locale !== "ar") return `${column.weekday} ${column.dateLabel}`;
+  const date = fromDayKey(column.dateKey);
+  const weekday = new Intl.DateTimeFormat("ar-u-nu-latn", { weekday: "short", timeZone: "UTC" }).format(date);
+  return `${weekday} ${column.dateLabel}`;
 }
 
 /**
  * Window title across the first → last school day ("Oct 12 – Oct 16, 2026").
  * Falls back to the full Monday→Sunday span when nothing is a school day.
  */
-export function weekTitle(columns: AttendanceDayColumn[]): string {
+export function weekTitle(columns: AttendanceDayColumn[], locale: string = "en"): string {
   if (columns.length === 0) return "";
   const schoolDays = columns.filter((column) => column.isSchoolDay);
   const span = schoolDays.length > 0 ? schoolDays : columns;
   const first = span[0]!;
   const last = span[span.length - 1]!;
+  if (locale !== "ar") {
+    return first.dateKey === last.dateKey
+      ? utcLabel(first.dateKey, true)
+      : `${utcLabel(first.dateKey, false)} – ${utcLabel(last.dateKey, true)}`;
+  }
+  const fmt = (key: string, withYear: boolean) =>
+    new Intl.DateTimeFormat("ar-u-nu-latn", {
+      day: "numeric",
+      month: "short",
+      ...(withYear ? { year: "numeric" } : {}),
+      timeZone: "UTC",
+    }).format(fromDayKey(key));
   return first.dateKey === last.dateKey
-    ? utcLabel(first.dateKey, true)
-    : `${utcLabel(first.dateKey, false)} – ${utcLabel(last.dateKey, true)}`;
+    ? fmt(first.dateKey, true)
+    : `${fmt(first.dateKey, false)} – ${fmt(last.dateKey, true)}`;
 }

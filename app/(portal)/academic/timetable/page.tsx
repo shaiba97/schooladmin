@@ -5,6 +5,9 @@ import { listTeachers } from "@/lib/api/teachers";
 import { listTimetableForYear } from "@/lib/api/timetable";
 import type { ApiSchoolClass, ApiSubject, ApiTeacher, ApiTimetableEntry } from "@/lib/api/types";
 import { academicErrorMessage } from "@/lib/format";
+import { cookies } from "next/headers";
+import { LOCALE_COOKIE, isPortalLocale } from "@/lib/i18n/config";
+import { ar, en } from "@/lib/i18n/messages";
 
 export default async function Page({
   searchParams,
@@ -12,6 +15,9 @@ export default async function Page({
   searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const { tab } = await searchParams;
+  const cookieLocale = (await cookies()).get(LOCALE_COOKIE)?.value;
+  const dict = isPortalLocale(cookieLocale) && cookieLocale === "ar" ? ar : en;
+
 
   const [classResult, subjectResult, teacherResult, timetableResult] = await Promise.allSettled([
     listClasses({ page: 1, limit: 999 }),
@@ -26,10 +32,10 @@ export default async function Page({
   const yearEntries: ApiTimetableEntry[] = timetableResult.status === "fulfilled" ? timetableResult.value : [];
 
   const messages: string[] = [];
-  if (classResult.status === "rejected") messages.push(academicErrorMessage(classResult.reason, "Unable to load classes"));
-  if (subjectResult.status === "rejected") messages.push(academicErrorMessage(subjectResult.reason, "Unable to load subjects"));
-  if (teacherResult.status === "rejected") messages.push(academicErrorMessage(teacherResult.reason, "Unable to load teachers"));
-  if (timetableResult.status === "rejected") messages.push(academicErrorMessage(timetableResult.reason, "Unable to load timetables"));
+  if (classResult.status === "rejected") messages.push(academicErrorMessage(classResult.reason, dict["tt.errorClasses"]));
+  if (subjectResult.status === "rejected") messages.push(academicErrorMessage(subjectResult.reason, dict["tt.errorSubjects"]));
+  if (teacherResult.status === "rejected") messages.push(academicErrorMessage(teacherResult.reason, dict["tt.errorTeachers"]));
+  if (timetableResult.status === "rejected") messages.push(academicErrorMessage(timetableResult.reason, dict["tt.errorTimetables"]));
 
   return (
     <TimetableClient

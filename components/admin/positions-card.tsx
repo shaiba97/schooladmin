@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import { portalLabel } from "@/components/admin/school-labels";
 import {
   Select,
   SelectContent,
@@ -43,6 +45,7 @@ export function PositionsCard({
   portals: Array<{ portal: string; unlocked: boolean }>;
   onChanged: () => Promise<void> | void;
 }) {
+  const { t } = useI18n();
   const [creating, setCreating] = React.useState(false);
   const [title, setTitle] = React.useState("");
   const [portal, setPortal] = React.useState("");
@@ -60,7 +63,7 @@ export function PositionsCard({
 
   async function create() {
     if (!title.trim() || !portal) {
-      setError("Give the position a name and pick the portal it serves.");
+      setError(t("adm.errorPositionName"));
       return;
     }
     setSaving(true);
@@ -72,7 +75,7 @@ export function PositionsCard({
       await onChanged();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "The position could not be created.",
+        err instanceof ApiError ? err.message : t("adm.errorCreatePosition"),
       );
     } finally {
       setSaving(false);
@@ -87,7 +90,7 @@ export function PositionsCard({
       await onChanged();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "The position could not be deleted.",
+        err instanceof ApiError ? err.message : t("adm.errorDeletePosition"),
       );
     } finally {
       setPendingDelete(null);
@@ -98,7 +101,7 @@ export function PositionsCard({
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <CardTitle className="text-sm">Positions</CardTitle>
+          <CardTitle className="text-sm">{t("adm.positions")}</CardTitle>
           <Button
             type="button"
             size="sm"
@@ -107,19 +110,18 @@ export function PositionsCard({
             onClick={() => setCreating(true)}
           >
             <Plus size={14} aria-hidden />
-            New position
+            {t("adm.newPosition")}
           </Button>
         </div>
       </CardHeader>
       <CardContent>
         {allowedPositions.length > 0 ? (
           <p className="text-xs text-muted-foreground">
-            You can staff {allowedPositions.map((row) => row.label).join(", ")} on
-            your current plan.
+            {t("adm.allowedPositions", { list: allowedPositions.map((row) => row.label).join("، ") })}
           </p>
         ) : (
           <p className="text-xs text-muted-foreground">
-            Your plan does not include any staff portal yet.
+            {t("adm.noPortalInPlan")}
           </p>
         )}
 
@@ -131,7 +133,7 @@ export function PositionsCard({
 
         {positions.length === 0 ? (
           <p className="mt-4 text-sm text-muted-foreground">
-            This school has no positions yet.
+            {t("adm.noPositions")}
           </p>
         ) : (
           <ul className="mt-4 divide-y border-t">
@@ -141,20 +143,20 @@ export function PositionsCard({
                 className="flex items-center justify-between gap-3 py-2"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{position.name}</p>
+                  <p className="truncate text-sm font-medium"><bdi>{position.name}</bdi></p>
                   <p className="text-xs text-muted-foreground">
                     {position.portal
-                      ? `${position.portal.toLowerCase()} portal`
-                      : "no portal"}
+                      ? t("adm.portalSuffix", { portal: portalLabel(position.portal, t) })
+                      : t("adm.noPortal")}
                     {position.members > 0
-                      ? ` · ${position.members} ${position.members === 1 ? "person" : "people"}`
+                      ? ` · ${t("adm.membersCount", { count: position.members })}`
                       : ""}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   {position.portal ? (
                     <Badge variant="outline" className="capitalize">
-                      {position.portal.toLowerCase()}
+                      {portalLabel(position.portal, t)}
                     </Badge>
                   ) : null}
                   <Button
@@ -168,10 +170,10 @@ export function PositionsCard({
                     }
                     title={
                       position.members > 0
-                        ? "Move the people in this position first"
+                        ? t("adm.deleteMoveFirst")
                         : position.isSystemRole
-                          ? "A system position cannot be deleted"
-                          : "Delete this position"
+                          ? t("adm.deleteSystemRole")
+                          : t("adm.deletePosition")
                     }
                     onClick={() => void remove(position.id)}
                   >
@@ -188,33 +190,32 @@ export function PositionsCard({
         <Dialog open onOpenChange={(open) => (open ? undefined : setCreating(false))}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle>New position</DialogTitle>
+              <DialogTitle>{t("adm.newPosition")}</DialogTitle>
               <DialogDescription>
-                A position belongs to one of the portals your plan includes. Staff
-                are added to it afterwards.
+                {t("adm.positionDialogDesc")}
               </DialogDescription>
             </DialogHeader>
 
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="position-title">Title</Label>
+                <Label htmlFor="position-title">{t("adm.title")}</Label>
                 <Input
                   id="position-title"
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
-                  placeholder="Head of Transport"
+                  placeholder={t("adm.titlePlaceholder")}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="position-portal">Portal</Label>
+                <Label htmlFor="position-portal">{t("adm.portal")}</Label>
                 <Select value={portal} onValueChange={setPortal}>
                   <SelectTrigger id="position-portal">
-                    <SelectValue placeholder="Choose a portal" />
+                    <SelectValue placeholder={t("adm.choosePortal")} />
                   </SelectTrigger>
                   <SelectContent>
                     {unlockedPortals.map((row) => (
                       <SelectItem key={row.portal} value={row.portal}>
-                        {row.portal.toLowerCase()}
+                        {portalLabel(row.portal, t)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -234,10 +235,10 @@ export function PositionsCard({
                 variant="outline"
                 onClick={() => setCreating(false)}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="button" disabled={saving} onClick={() => void create()}>
-                {saving ? "Creating…" : "Create position"}
+                {saving ? t("adm.creating") : t("adm.createPosition")}
               </Button>
             </DialogFooter>
           </DialogContent>

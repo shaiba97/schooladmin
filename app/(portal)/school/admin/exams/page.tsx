@@ -4,8 +4,13 @@ import { listExams } from "@/lib/api/exams";
 import { listHalls } from "@/lib/api/halls";
 import type { ApiExam, ApiExamType, ApiHall } from "@/lib/api/types";
 import { academicErrorMessage } from "@/lib/format";
+import { cookies } from "next/headers";
+import { LOCALE_COOKIE, isPortalLocale } from "@/lib/i18n/config";
+import { ar, en } from "@/lib/i18n/messages";
 
 export default async function Page() {
+  const cookieLocale = (await cookies()).get(LOCALE_COOKIE)?.value;
+  const dict = isPortalLocale(cookieLocale) && cookieLocale === "ar" ? ar : en;
   const [examsResult, typesResult, hallsResult] = await Promise.allSettled([
     listExams({ page: 1, limit: 200 }),
     listExamTypes(),
@@ -18,13 +23,13 @@ export default async function Page() {
 
   const messages: string[] = [];
   if (examsResult.status === "rejected") {
-    messages.push(academicErrorMessage(examsResult.reason, "Unable to load exams"));
+    messages.push(academicErrorMessage(examsResult.reason, dict["exams.loadExams"]));
   }
   if (typesResult.status === "rejected") {
-    messages.push(academicErrorMessage(typesResult.reason, "Unable to load exam types"));
+    messages.push(academicErrorMessage(typesResult.reason, dict["exams.loadTypes"]));
   }
   if (hallsResult.status === "rejected") {
-    messages.push(academicErrorMessage(hallsResult.reason, "Unable to load rooms"));
+    messages.push(academicErrorMessage(hallsResult.reason, dict["exams.loadRooms"]));
   }
 
   return (

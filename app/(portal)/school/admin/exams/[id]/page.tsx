@@ -3,6 +3,9 @@ import { getExam } from "@/lib/api/exams";
 import { listExamTypes } from "@/lib/api/exam-types";
 import type { ApiExamType } from "@/lib/api/types";
 import { academicErrorMessage } from "@/lib/format";
+import { cookies } from "next/headers";
+import { LOCALE_COOKIE, isPortalLocale } from "@/lib/i18n/config";
+import { ar, en } from "@/lib/i18n/messages";
 
 export default async function Page({
   params,
@@ -10,6 +13,8 @@ export default async function Page({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const cookieLocale = (await cookies()).get(LOCALE_COOKIE)?.value;
+  const dict = isPortalLocale(cookieLocale) && cookieLocale === "ar" ? ar : en;
 
   const [examResult, typesResult] = await Promise.allSettled([
     getExam(id),
@@ -21,10 +26,10 @@ export default async function Page({
 
   const messages: string[] = [];
   if (examResult.status === "rejected") {
-    messages.push(academicErrorMessage(examResult.reason, "Unable to load the exam"));
+    messages.push(academicErrorMessage(examResult.reason, dict["exams.loadExam"]));
   }
   if (typesResult.status === "rejected") {
-    messages.push(academicErrorMessage(typesResult.reason, "Unable to load exam types"));
+    messages.push(academicErrorMessage(typesResult.reason, dict["exams.loadTypes"]));
   }
 
   return (

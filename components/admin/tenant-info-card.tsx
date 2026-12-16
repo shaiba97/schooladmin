@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 export function TenantInfoCard({
   tenant,
@@ -34,6 +35,7 @@ export function TenantInfoCard({
     timezone?: string;
   }) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [name, setName] = React.useState(tenant.name);
   const [nameAr, setNameAr] = React.useState(tenant.nameAr ?? "");
   const [email, setEmail] = React.useState(tenant.email ?? "");
@@ -76,7 +78,7 @@ export function TenantInfoCard({
       });
       setSaved(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not save the school.");
+      setError(err instanceof ApiError ? err.message : t("adm.errorSaveSchool"));
     } finally {
       setSaving(false);
     }
@@ -85,12 +87,12 @@ export function TenantInfoCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">School details</CardTitle>
+        <CardTitle className="text-sm">{t("adm.schoolDetails")}</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tenant-name">School name (English)</Label>
+            <Label htmlFor="tenant-name">{t("adm.schoolNameEn")}</Label>
             <Input
               id="tenant-name"
               value={name}
@@ -98,7 +100,7 @@ export function TenantInfoCard({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tenant-name-ar">School name (Arabic)</Label>
+            <Label htmlFor="tenant-name-ar">{t("adm.schoolNameAr")}</Label>
             <Input
               id="tenant-name-ar"
               dir="rtl"
@@ -107,7 +109,7 @@ export function TenantInfoCard({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tenant-email">Contact email</Label>
+            <Label htmlFor="tenant-email">{t("adm.contactEmail")}</Label>
             <Input
               id="tenant-email"
               type="email"
@@ -116,7 +118,7 @@ export function TenantInfoCard({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tenant-phone">Contact phone</Label>
+            <Label htmlFor="tenant-phone">{t("adm.contactPhone")}</Label>
             <Input
               id="tenant-phone"
               value={phone}
@@ -124,7 +126,7 @@ export function TenantInfoCard({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tenant-logo">Logo URL</Label>
+            <Label htmlFor="tenant-logo">{t("adm.logoUrl")}</Label>
             <Input
               id="tenant-logo"
               value={logoUrl}
@@ -133,7 +135,7 @@ export function TenantInfoCard({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tenant-website">Website</Label>
+            <Label htmlFor="tenant-website">{t("adm.website")}</Label>
             <Input
               id="tenant-website"
               value={websiteUrl}
@@ -142,7 +144,7 @@ export function TenantInfoCard({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tenant-country">Country code</Label>
+            <Label htmlFor="tenant-country">{t("adm.countryCode")}</Label>
             <Input
               id="tenant-country"
               maxLength={2}
@@ -152,7 +154,7 @@ export function TenantInfoCard({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="tenant-currency">Currency</Label>
+            <Label htmlFor="tenant-currency">{t("adm.currency")}</Label>
             <Input
               id="tenant-currency"
               maxLength={3}
@@ -161,7 +163,7 @@ export function TenantInfoCard({
             />
           </div>
           <div className="flex flex-col gap-1.5 sm:col-span-2">
-            <Label htmlFor="tenant-timezone">Timezone</Label>
+            <Label htmlFor="tenant-timezone">{t("adm.timezone")}</Label>
             <Input
               id="tenant-timezone"
               value={timezone}
@@ -177,12 +179,12 @@ export function TenantInfoCard({
           </p>
         ) : null}
         {saved ? (
-          <p className="mt-3 text-sm text-muted-foreground">School settings saved.</p>
+          <p className="mt-3 text-sm text-muted-foreground">{t("adm.schoolSaved")}</p>
         ) : null}
 
         <div className="mt-4 flex justify-end">
           <Button type="button" size="sm" disabled={!dirty || saving} onClick={() => void save()}>
-            {saving ? "Saving…" : "Save tenant settings"}
+            {saving ? t("adm.saving") : t("adm.saveTenant")}
           </Button>
         </div>
       </CardContent>

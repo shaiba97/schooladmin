@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Megaphone } from "lucide-react";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 type Notification = {
   id: string;
@@ -27,6 +28,7 @@ type Notification = {
 };
 
 export default function NotificationsPage() {
+  const { t } = useI18n();
   const [notifications, setNotifications] = React.useState<Notification[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -45,7 +47,7 @@ export default function NotificationsPage() {
       setNotifications(data || []);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load notifications");
+      setError(err instanceof ApiError ? err.message : t("people.errorLoadNotifications"));
     } finally {
       setLoading(false);
     }
@@ -76,7 +78,7 @@ export default function NotificationsPage() {
       setTimeout(() => setSuccess(false), 3000);
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to send notification");
+      setError(err instanceof ApiError ? err.message : t("people.errorSendNotification"));
     } finally {
       setSending(false);
     }
@@ -84,13 +86,13 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Notifications & Announcements</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{t("people.notifications.title")}</h1>
 
       {error && (
         <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>
       )}
       {success && (
-        <div className="rounded-md bg-green-50 p-3 text-sm text-green-700">Notification sent.</div>
+        <div className="rounded-md bg-green-50 p-3 text-sm text-green-700 dark:text-green-300">{t("people.notifications.sent")}</div>
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -98,53 +100,53 @@ export default function NotificationsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Megaphone size={18} />
-              Send Notification
+              {t("people.notifications.sendTitle")}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="notif-title">Title</Label>
+                <Label htmlFor="notif-title">{t("people.notifications.titleLabel")}</Label>
                 <Input
                   id="notif-title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. School closed tomorrow"
+                  placeholder={t("people.notifications.titlePlaceholder")}
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="notif-body">Message</Label>
+                <Label htmlFor="notif-body">{t("people.notifications.messageLabel")}</Label>
                 <Textarea
                   id="notif-body"
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
-                  placeholder="Enter your message..."
+                  placeholder={t("people.notifications.messagePlaceholder")}
                   rows={4}
                 />
               </div>
               <div className="space-y-2">
-                <Label>Target</Label>
+                <Label>{t("people.notifications.targetLabel")}</Label>
                 <Select value={targetType} onValueChange={setTargetType}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="SCHOOL_WIDE">School Wide</SelectItem>
-                    <SelectItem value="CLASS">Class</SelectItem>
-                    <SelectItem value="GRADE">Grade</SelectItem>
-                    <SelectItem value="EDUCATION_LEVEL">Education Level</SelectItem>
-                    <SelectItem value="STUDENT">Student</SelectItem>
+                    <SelectItem value="SCHOOL_WIDE">{t("people.notifications.targetSchoolWide")}</SelectItem>
+                    <SelectItem value="CLASS">{t("people.notifications.targetClass")}</SelectItem>
+                    <SelectItem value="GRADE">{t("people.notifications.targetGrade")}</SelectItem>
+                    <SelectItem value="EDUCATION_LEVEL">{t("people.notifications.targetEducationLevel")}</SelectItem>
+                    <SelectItem value="STUDENT">{t("people.notifications.targetStudent")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               {targetType !== "SCHOOL_WIDE" && (
                 <div className="space-y-2">
-                  <Label htmlFor="target-id">Target ID</Label>
+                  <Label htmlFor="target-id">{t("people.notifications.targetIdLabel")}</Label>
                   <Input
                     id="target-id"
                     value={targetId}
                     onChange={(e) => setTargetId(e.target.value)}
-                    placeholder={`Enter ${targetType.toLowerCase()} ID`}
+                    placeholder={t("people.notifications.targetIdPlaceholder", { target: targetType.toLowerCase() })}
                   />
                 </div>
               )}
@@ -153,7 +155,7 @@ export default function NotificationsPage() {
                 disabled={sending || !title.trim() || !body.trim()}
                 className="w-full"
               >
-                {sending ? "Sending..." : "Send Notification"}
+                {sending ? t("people.sending") : t("people.notifications.sendTitle")}
               </Button>
             </div>
           </CardContent>
@@ -161,13 +163,13 @@ export default function NotificationsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Recent Notifications</CardTitle>
+            <CardTitle>{t("people.notifications.recent")}</CardTitle>
           </CardHeader>
           <CardContent>
             {loading ? (
-              <p className="text-sm text-muted-foreground">Loading...</p>
+              <p className="text-sm text-muted-foreground">{t("people.loading")}</p>
             ) : notifications.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No notifications yet.</p>
+              <p className="text-sm text-muted-foreground">{t("people.notifications.empty")}</p>
             ) : (
               <div className="space-y-3">
                 {notifications.slice(0, 10).map((n) => (

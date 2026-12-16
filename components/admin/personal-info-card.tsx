@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 export function PersonalInfoCard({
   admin,
@@ -26,6 +27,7 @@ export function PersonalInfoCard({
     phone?: string;
   }) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [firstName, setFirstName] = React.useState(admin.firstName);
   const [lastName, setLastName] = React.useState(admin.lastName);
   const [email, setEmail] = React.useState(admin.email ?? "");
@@ -48,7 +50,7 @@ export function PersonalInfoCard({
       await onSave({ firstName, lastName, email, phone });
       setSaved(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not save your profile.");
+      setError(err instanceof ApiError ? err.message : t("adm.errorSaveProfile"));
     } finally {
       setSaving(false);
     }
@@ -58,14 +60,14 @@ export function PersonalInfoCard({
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between gap-3">
-          <CardTitle className="text-sm">Your account</CardTitle>
+          <CardTitle className="text-sm">{t("adm.yourAccount")}</CardTitle>
           <Badge variant="outline">SCHOOL_ADMIN</Badge>
         </div>
       </CardHeader>
       <CardContent>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="profile-first-name">First name</Label>
+            <Label htmlFor="profile-first-name">{t("adm.firstName")}</Label>
             <Input
               id="profile-first-name"
               value={firstName}
@@ -73,7 +75,7 @@ export function PersonalInfoCard({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="profile-last-name">Last name</Label>
+            <Label htmlFor="profile-last-name">{t("adm.lastName")}</Label>
             <Input
               id="profile-last-name"
               value={lastName}
@@ -81,7 +83,7 @@ export function PersonalInfoCard({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="profile-email">Email</Label>
+            <Label htmlFor="profile-email">{t("adm.email")}</Label>
             <Input
               id="profile-email"
               type="email"
@@ -90,7 +92,7 @@ export function PersonalInfoCard({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="profile-phone">Phone</Label>
+            <Label htmlFor="profile-phone">{t("adm.phone")}</Label>
             <Input
               id="profile-phone"
               value={phone}
@@ -99,8 +101,8 @@ export function PersonalInfoCard({
           </div>
           {admin.staffNumber ? (
             <div className="flex flex-col gap-1.5">
-              <Label>Staff ID</Label>
-              <p className="font-mono text-sm text-muted-foreground">{admin.staffNumber}</p>
+              <Label>{t("adm.staffId")}</Label>
+              <p className="font-mono text-sm text-muted-foreground"><bdi dir="ltr">{admin.staffNumber}</bdi></p>
             </div>
           ) : null}
         </div>
@@ -111,12 +113,12 @@ export function PersonalInfoCard({
           </p>
         ) : null}
         {saved ? (
-          <p className="mt-3 text-sm text-muted-foreground">Profile saved.</p>
+          <p className="mt-3 text-sm text-muted-foreground">{t("adm.profileSaved")}</p>
         ) : null}
 
         <div className="mt-4 flex justify-end">
           <Button type="button" size="sm" disabled={!dirty || saving} onClick={() => void save()}>
-            {saving ? "Saving…" : "Update profile"}
+            {saving ? t("adm.saving") : t("adm.updateProfile")}
           </Button>
         </div>
       </CardContent>

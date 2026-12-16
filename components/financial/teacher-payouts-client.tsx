@@ -50,6 +50,10 @@ import {
   type ApiPayout,
 } from "@/lib/api/payroll";
 import { academicErrorMessage } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
+
+type Translator = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 const MONTH_YEAR_FORMATTER = new Intl.DateTimeFormat("en-US", {
   month: "long",
@@ -71,16 +75,18 @@ type StatusMeta = {
   variant: BadgeVariant;
 };
 
-const STATUS_META: Record<string, StatusMeta> = {
-  paid: { label: "Confirmed", variant: "success" },
-  approved: { label: "Pending", variant: "warning" },
-  draft: { label: "Pending", variant: "muted" },
-  cancelled: { label: "Cancelled", variant: "destructive" },
-  processing: { label: "Processing", variant: "info" },
+const STATUS_META: Record<string, { labelKey: MessageKey; variant: BadgeVariant }> = {
+  paid: { labelKey: "payout.statusConfirmed", variant: "success" },
+  approved: { labelKey: "fin.statusPending", variant: "warning" },
+  draft: { labelKey: "fin.statusPending", variant: "muted" },
+  cancelled: { labelKey: "payout.statusCancelled", variant: "destructive" },
+  processing: { labelKey: "payout.statusProcessing", variant: "info" },
 };
 
-function statusMeta(status: string): StatusMeta {
-  return STATUS_META[status?.toLowerCase()] ?? { label: "Processing", variant: "info" };
+function statusMeta(status: string, t: Translator): StatusMeta {
+  const meta = STATUS_META[status?.toLowerCase()];
+  if (meta) return { label: t(meta.labelKey), variant: meta.variant };
+  return { label: t("payout.statusProcessing"), variant: "info" };
 }
 
 function formatMoney(value: number, currency: string) {
@@ -124,11 +130,11 @@ function formatDateTime(value: string | null | undefined) {
   return DATE_TIME_FORMATTER.format(date);
 }
 
-function departmentOf(payout: ApiPayout) {
-  return payout.departmentName || payout.positionTitle || "Unassigned";
+function departmentOf(payout: ApiPayout, t: Translator) {
+  return payout.departmentName || payout.positionTitle || t("payout.unassigned");
 }
 
-function subjectOf(payout: ApiPayout) {
+function subjectOf(payout: ApiPayout, t: Translator) {
   return payout.staffSubject || payout.positionTitle || "-";
 }
 
@@ -144,6 +150,7 @@ export function TeacherPayoutsClient({
   initialPayouts: ApiPayout[];
   initialError: string;
 }) {
+  const { t } = useI18n();
   const [payouts, setPayouts] = React.useState(initialPayouts);
   const [refreshing, setRefreshing] = React.useState(false);
   const [refreshError, setRefreshError] = React.useState("");
@@ -165,8 +172,8 @@ export function TeacherPayoutsClient({
   }, [payouts]);
 
   const departmentOptions = React.useMemo(
-    () => [...new Set(payouts.map(departmentOf))].sort((a, b) => a.localeCompare(b)),
-    [payouts],
+    () => [...new Set(payouts.map((payout) => departmentOf(payout, t)))].sort((a, b) => a.localeCompare(b)),
+    [payouts, t],
   );
 
   const selected = selectedUserId
@@ -190,13 +197,13 @@ export function TeacherPayoutsClient({
     const needle = query.trim().toLowerCase();
     return payouts.filter((payout) => {
       if (payPeriod !== "all" && payout.periodStart !== payPeriod) return false;
-      if (department !== "all" && departmentOf(payout) !== department) return false;
+      if (department !== "all" && departmentOf(payout, t) !== department) return false;
       if (!needle) return true;
       return `${payout.staffName} ${payout.staffNumber} ${payout.payslipNo}`
         .toLowerCase()
         .includes(needle);
     });
-  }, [payouts, query, payPeriod, department]);
+  }, [payouts, query, payPeriod, department, t]);
 
   function clearFilters() {
     setQuery("");
@@ -211,7 +218,7 @@ export function TeacherPayoutsClient({
       const next = await listFinancePayouts();
       setPayouts(next);
     } catch (cause) {
-      setRefreshError(academicErrorMessage(cause, "Unable to load teacher payouts"));
+      setRefreshError(academicErrorMessage(cause, t("payout.errorLoad")));
     } finally {
       setRefreshing(false);
     }
@@ -226,7 +233,7 @@ export function TeacherPayoutsClient({
         cache: "no-store",
       });
       if (!response.ok) {
-        throw new Error(`Payslip download failed (${response.status})`);
+        throw new Error(t("payout.payslipFailed", { status: response.status }));
       }
       const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
@@ -240,7 +247,7 @@ export function TeacherPayoutsClient({
       link.remove();
       URL.revokeObjectURL(objectUrl);
     } catch (cause) {
-      setPayslipError(academicErrorMessage(cause, "Unable to download payslip"));
+      setPayslipError(academicErrorMessage(cause, t("payout.errorPayslip")));
     } finally {
       setDownloadingPayslipId(null);
     }
@@ -259,14 +266,13 @@ export function TeacherPayoutsClient({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            School Admin / Financial Affairs
+            {t("fin.breadcrumb")}
           </p>
           <h1 className="mt-1 flex items-center gap-2 text-xl font-semibold tracking-tight">
-            <ReceiptText size={20} className="text-primary" aria-hidden /> Teacher Payouts
+            <ReceiptText size={20} className="text-primary" aria-hidden /> {t("payout.title")}
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Monthly payouts with itemized deductions, personal salary history, and downloadable
-            payslips.
+            {t("payout.subtitle")}
           </p>
         </div>
         <Button
@@ -280,7 +286,7 @@ export function TeacherPayoutsClient({
           ) : (
             <RefreshCw size={14} aria-hidden />
           )}
-          {refreshing ? "Refreshing..." : "Refresh"}
+          {refreshing ? t("fin.refreshing") : t("fin.refresh")}
         </Button>
       </div>
 
@@ -297,7 +303,7 @@ export function TeacherPayoutsClient({
             onClick={() => void refreshPayouts()}
             disabled={refreshing}
           >
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       ) : null}
@@ -305,19 +311,19 @@ export function TeacherPayoutsClient({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Payout records
+            {t("payout.statRecords")}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{payouts.length}</p>
         </div>
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Visible after filters
+            {t("payout.statVisible")}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{filtered.length}</p>
         </div>
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Confirmed payouts
+            {t("payout.statConfirmed")}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">
             {payouts.filter((payout) => payout.status === "paid").length}
@@ -325,7 +331,7 @@ export function TeacherPayoutsClient({
         </div>
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Pending payouts
+            {t("payout.statPending")}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">
             {payouts.filter(
@@ -339,13 +345,13 @@ export function TeacherPayoutsClient({
         <CardHeader className="gap-3 border-b">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <CardTitle>All teacher payouts</CardTitle>
+              <CardTitle>{t("payout.allTitle")}</CardTitle>
               <CardDescription>
-                One row per monthly payout. Search by teacher name, employee ID, or payslip number.
+                {t("payout.allDesc")}
               </CardDescription>
             </div>
             <Badge variant="muted" className="tabular-nums">
-              {filtered.length} of {payouts.length}
+              {t("fin.showingCount", { shown: filtered.length, total: payouts.length })}
             </Badge>
           </div>
 
@@ -353,23 +359,23 @@ export function TeacherPayoutsClient({
             <div className="relative">
               <Search
                 size={14}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                 aria-hidden
               />
               <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search teacher, employee ID, or payslip"
-                aria-label="Search payouts"
+                placeholder={t("payout.searchPlaceholder")}
+                aria-label={t("payout.searchAria")}
                 className="ps-8"
               />
             </div>
             <Select value={payPeriod} onValueChange={setPayPeriod}>
-              <SelectTrigger aria-label="Filter by pay period" className="h-8">
-                <SelectValue placeholder="All pay periods" />
+              <SelectTrigger aria-label={t("payout.filterPeriodAria")} className="h-8">
+                <SelectValue placeholder={t("payout.allPeriods")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All pay periods</SelectItem>
+                <SelectItem value="all">{t("payout.allPeriods")}</SelectItem>
                 {periodOptions.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}
@@ -378,11 +384,11 @@ export function TeacherPayoutsClient({
               </SelectContent>
             </Select>
             <Select value={department} onValueChange={setDepartment}>
-              <SelectTrigger aria-label="Filter by department" className="h-8">
-                <SelectValue placeholder="All departments" />
+              <SelectTrigger aria-label={t("payout.filterDepartmentAria")} className="h-8">
+                <SelectValue placeholder={t("payout.allDepartments")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All departments</SelectItem>
+                <SelectItem value="all">{t("payout.allDepartments")}</SelectItem>
                 {departmentOptions.map((option) => (
                   <SelectItem key={option} value={option}>
                     {option}
@@ -397,7 +403,7 @@ export function TeacherPayoutsClient({
               disabled={!filtersActive}
               className="justify-self-start lg:justify-self-auto"
             >
-              Clear filters
+              {t("fin.clearFilters")}
             </Button>
           </div>
         </CardHeader>
@@ -407,17 +413,17 @@ export function TeacherPayoutsClient({
             <div className="p-4">
               <EmptyState
                 icon={ReceiptText}
-                title="No teacher payouts yet"
-                description="Monthly salary payouts will appear here once they are recorded."
+                title={t("payout.emptyTitle")}
+                description={t("payout.emptyDesc")}
               />
             </div>
           ) : filtered.length === 0 ? (
             <div className="p-4">
               <EmptyState
                 icon={Search}
-                title="No payouts match these filters"
-                description="Try a different teacher, pay period, or department."
-                action={{ label: "Clear filters", onClick: clearFilters }}
+                title={t("payout.noMatchTitle")}
+                description={t("payout.noMatchDesc")}
+                action={{ label: t("fin.clearFilters"), onClick: clearFilters }}
               />
             </div>
           ) : (
@@ -425,35 +431,35 @@ export function TeacherPayoutsClient({
               <table className="w-full min-w-[1120px] caption-bottom text-sm">
                 <thead className="border-b bg-muted/40">
                   <tr>
-                    <th className="h-10 px-4 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Teacher &amp; employee ID
+                    <th className="h-10 px-4 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("payout.colTeacher")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Department / subject
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("payout.colDepartment")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Pay period
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("payout.colPeriod")}
                     </th>
-                    <th className="h-10 px-3 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Base &amp; deductions
+                    <th className="h-10 px-3 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("payout.colBase")}
                     </th>
-                    <th className="h-10 px-3 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Net amount
+                    <th className="h-10 px-3 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("payout.colNet")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Payout date
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("payout.colPayoutDate")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Status
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("payout.colStatus")}
                     </th>
-                    <th className="h-10 px-4 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Action
+                    <th className="h-10 px-4 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("payout.colAction")}
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {filtered.map((payout) => {
-                    const meta = statusMeta(payout.status);
+                    const meta = statusMeta(payout.status, t);
                     return (
                       <tr
                         key={payout.id}
@@ -463,15 +469,15 @@ export function TeacherPayoutsClient({
                           <button
                             type="button"
                             onClick={() => setSelectedUserId(payout.userId)}
-                            className="group max-w-[260px] text-left"
+                            className="group max-w-[260px] text-start"
                           >
                             <span className="block truncate font-medium group-hover:text-primary group-hover:underline">
-                              {payout.staffName || "Unknown staff member"}
+                              {payout.staffName || t("payout.unknownStaff")}
                             </span>
                             <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                               <span className="inline-flex items-center gap-1">
                                 <Hash size={11} aria-hidden />
-                                {payout.staffNumber || "No employee ID"}
+                                {payout.staffNumber || t("payout.noEmployeeId")}
                               </span>
                               <span aria-hidden>-</span>
                               <span className="truncate">{payout.payslipNo}</span>
@@ -479,9 +485,9 @@ export function TeacherPayoutsClient({
                           </button>
                         </td>
                         <td className="px-3 py-3 align-middle">
-                          <span className="block font-medium">{departmentOf(payout)}</span>
+                          <span className="block font-medium"><bdi>{departmentOf(payout, t)}</bdi></span>
                           <span className="mt-0.5 block text-xs text-muted-foreground">
-                            {subjectOf(payout)}
+                            <bdi>{subjectOf(payout, t)}</bdi>
                           </span>
                         </td>
                         <td className="px-3 py-3 align-middle">
@@ -490,16 +496,16 @@ export function TeacherPayoutsClient({
                             <span className="font-medium">{formatPeriod(payout.periodStart)}</span>
                           </span>
                         </td>
-                        <td className="px-3 py-3 text-right align-middle">
+                        <td className="px-3 py-3 text-end align-middle">
                           <span className="block font-medium tabular-nums">
-                            {formatMoney(payout.grossAmount, payout.currencyCode)}
+                            <bdi dir="ltr">{formatMoney(payout.grossAmount, payout.currencyCode)}</bdi>
                           </span>
                           <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">
-                            Deductions {formatMoney(payout.totalDeductions, payout.currencyCode)}
+                            {t("payout.deductions", { amount: formatMoney(payout.totalDeductions, payout.currencyCode) })}
                           </span>
                         </td>
-                        <td className="px-3 py-3 text-right align-middle font-semibold tabular-nums text-success">
-                          {formatMoney(payout.netAmount, payout.currencyCode)}
+                        <td className="px-3 py-3 text-end align-middle font-semibold tabular-nums text-success">
+                          <bdi dir="ltr">{formatMoney(payout.netAmount, payout.currencyCode)}</bdi>
                         </td>
                         <td className="px-3 py-3 align-middle text-muted-foreground">
                           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -510,7 +516,7 @@ export function TeacherPayoutsClient({
                         <td className="px-3 py-3 align-middle">
                           <Badge variant={meta.variant}>{meta.label}</Badge>
                         </td>
-                        <td className="px-4 py-3 text-right align-middle">
+                        <td className="px-4 py-3 text-end align-middle">
                           <Button
                             type="button"
                             variant="outline"
@@ -518,8 +524,8 @@ export function TeacherPayoutsClient({
                             onClick={() => setSelectedUserId(payout.userId)}
                           >
                             <UserRound size={13} aria-hidden />
-                            View details &amp; history
-                            <ChevronRight size={13} aria-hidden />
+                            {t("payout.viewDetailsHistory")}
+                            <ChevronRight size={13} aria-hidden className="rtl:-scale-x-100" />
                           </Button>
                         </td>
                       </tr>
@@ -533,10 +539,9 @@ export function TeacherPayoutsClient({
 
         <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t text-xs text-muted-foreground">
           <span>
-            Showing <span className="font-medium text-foreground">{filtered.length}</span> of{" "}
-            <span className="font-medium text-foreground">{payouts.length}</span> payouts
+            {t("payout.footerShowing", { shown: filtered.length, total: payouts.length })}
           </span>
-          <span>Newest payout first</span>
+          <span>{t("payout.newestPayout")}</span>
         </CardFooter>
       </Card>
 
@@ -552,60 +557,60 @@ export function TeacherPayoutsClient({
         <SheetContent className="w-full gap-0 p-0 sm:max-w-4xl">
           <SheetHeader className="border-b p-5 pe-12">
             <SheetDescription className="text-xs font-medium uppercase tracking-wider">
-              Teacher payout record
+              {t("payout.sheetDesc")}
             </SheetDescription>
-            <SheetTitle className="text-lg">{selected?.staffName || "Teacher"}</SheetTitle>
+            <SheetTitle className="text-lg"><bdi>{selected?.staffName || t("payout.teacherFallback")}</bdi></SheetTitle>
             <p className="text-sm text-muted-foreground">
-              Professional details and complete monthly payout history.
+              {t("payout.sheetSubtitle")}
             </p>
           </SheetHeader>
 
           {selected ? (
             <div key={selected.userId} className="min-h-0 flex-1 overflow-y-auto p-5">
               <section
-                aria-label="Teacher professional details"
+                aria-label={t("payout.professionalAria")}
                 className="grid overflow-hidden rounded-xl border"
               >
                 <div className="border-b p-4">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="outline">{selected.positionTitle || "Staff"}</Badge>
-                    <Badge variant="muted">{statusMeta(selected.status).label}</Badge>
+                    <Badge variant="outline">{selected.positionTitle || t("payout.staffFallback")}</Badge>
+                    <Badge variant="muted">{statusMeta(selected.status, t).label}</Badge>
                   </div>
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-3 p-4">
                     <Detail
                       icon={UserRound}
-                      label="Full name"
+                      label={t("payout.fullName")}
                       value={selected.staffName || "-"}
                     />
                     <Detail
                       icon={Hash}
-                      label="Employee ID"
+                      label={t("payout.employeeId")}
                       value={selected.staffNumber || "-"}
                     />
                     <Detail
                       icon={Briefcase}
-                      label="Department"
-                      value={departmentOf(selected)}
+                      label={t("payout.department")}
+                      value={departmentOf(selected, t)}
                     />
                     <Detail
                       icon={GraduationCap}
-                      label="Subject"
-                      value={subjectOf(selected)}
+                      label={t("payout.subject")}
+                      value={subjectOf(selected, t)}
                     />
                   </div>
                   <div className="space-y-3 border-t p-4 md:border-s md:border-t-0">
-                    <Detail icon={Mail} label="Email" value={selected.staffEmail || "-"} />
-                    <Detail icon={Phone} label="Phone" value={selected.staffPhone || "-"} />
+                    <Detail icon={Mail} label={t("payout.email")} value={selected.staffEmail || "-"} />
+                    <Detail icon={Phone} label={t("payout.phone")} value={selected.staffPhone || "-"} />
                     <Detail
                       icon={Wallet}
-                      label="Contract base salary"
+                      label={t("payout.baseSalary")}
                       value={formatMoney(selected.grossAmount, selected.currencyCode)}
                     />
                     <Detail
                       icon={ReceiptText}
-                      label="Payslip number"
+                      label={t("payout.payslipNo")}
                       value={selected.payslipNo}
                     />
                   </div>
@@ -613,15 +618,15 @@ export function TeacherPayoutsClient({
               </section>
 
               <section
-                aria-label="Lifetime payout history"
+                aria-label={t("payout.lifetimeAria")}
                 className="mt-5 rounded-xl border bg-card"
               >
                 <div className="border-b p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-semibold">Lifetime payout history</h3>
+                      <h3 className="text-sm font-semibold">{t("payout.lifetimeTitle")}</h3>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Every recorded monthly payout, from the first to the latest.
+                        {t("payout.lifetimeDesc")}
                       </p>
                     </div>
                   </div>
@@ -637,7 +642,7 @@ export function TeacherPayoutsClient({
                 <div className="grid gap-3 border-b p-4 sm:grid-cols-3">
                   <div>
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Total lifetime paid
+                      {t("payout.totalPaid")}
                     </p>
                     <p className="mt-1 break-words text-base font-semibold leading-tight tabular-nums md:text-lg">
                       {formatMoney(lifetimeNetTotal, selected.currencyCode)}
@@ -645,7 +650,7 @@ export function TeacherPayoutsClient({
                   </div>
                   <div>
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Average monthly net
+                      {t("payout.avgNet")}
                     </p>
                     <p className="mt-1 break-words text-base font-semibold leading-tight tabular-nums md:text-lg">
                       {formatMoney(averageMonthlyNet, selected.currencyCode)}
@@ -653,10 +658,10 @@ export function TeacherPayoutsClient({
                   </div>
                   <div>
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Paid months
+                      {t("payout.paidMonths")}
                     </p>
                     <p className="mt-1 text-base font-semibold leading-tight tabular-nums md:text-lg">
-                      {lifetimePaid.length} of {history.length}
+                      {t("payout.paidOfTotal", { paid: lifetimePaid.length, total: history.length })}
                     </p>
                   </div>
                 </div>
@@ -664,8 +669,8 @@ export function TeacherPayoutsClient({
                   <div className="p-4">
                     <EmptyState
                       icon={ReceiptText}
-                      title="No payout history"
-                      description="This teacher does not have any recorded salary payouts yet."
+                      title={t("payout.noHistory")}
+                      description={t("payout.noHistoryDesc")}
                     />
                   </div>
                 ) : (
@@ -673,38 +678,38 @@ export function TeacherPayoutsClient({
                     <table className="w-full min-w-[960px] text-sm">
                       <thead className="bg-muted/40">
                         <tr className="border-b">
-                          <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Pay period
+                          <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            {t("payout.colPeriod")}
                           </th>
-                          <th className="h-10 px-3 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Base salary
+                          <th className="h-10 px-3 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            {t("payout.colBaseSalary")}
                           </th>
-                          <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Itemized deductions
+                          <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            {t("payout.colDeductions")}
                           </th>
-                          <th className="h-10 px-3 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Net amount
+                          <th className="h-10 px-3 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            {t("payout.colNet")}
                           </th>
-                          <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Payout date
+                          <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            {t("payout.colPayoutDate")}
                           </th>
-                          <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Status
+                          <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            {t("payout.colStatus")}
                           </th>
-                          <th className="h-10 px-3 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            Payslip
+                          <th className="h-10 px-3 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            {t("payout.colPayslip")}
                           </th>
                         </tr>
                       </thead>
                       <tbody>
                         {history.map((record) => {
-                          const meta = statusMeta(record.status);
+                          const meta = statusMeta(record.status, t);
                           return (
                             <tr key={record.id} className="border-b last:border-0">
                               <td className="px-3 py-2.5 align-middle font-medium">
                                 {formatPeriod(record.periodStart)}
                               </td>
-                              <td className="px-3 py-2.5 text-right align-middle font-semibold tabular-nums">
+                              <td className="px-3 py-2.5 text-end align-middle font-semibold tabular-nums">
                                 {formatMoney(record.grossAmount, record.currencyCode)}
                               </td>
                               <td className="px-3 py-2.5 align-middle">
@@ -713,11 +718,11 @@ export function TeacherPayoutsClient({
                                   title={
                                     record.deductions.length > 0
                                       ? record.deductions.map(labelForDeduction).join("\n")
-                                      : "No deductions"
+                                      : t("payout.noDeductions")
                                   }
                                 >
                                   {record.deductions.length === 0 ? (
-                                    <span className="text-muted-foreground">None</span>
+                                    <span className="text-muted-foreground">{t("payout.none")}</span>
                                   ) : (
                                     <div className="flex flex-wrap gap-1">
                                       {record.deductions.slice(0, 2).map((deduction) => (
@@ -732,16 +737,14 @@ export function TeacherPayoutsClient({
                                       ))}
                                       {record.deductions.length > 2 ? (
                                         <Badge variant="muted" className="tabular-nums">
-                                          +
-                                          {record.deductions.length - 2}
-                                          more
+                                          {t("payout.more", { count: record.deductions.length - 2 })}
                                         </Badge>
                                       ) : null}
                                     </div>
                                   )}
                                 </div>
                               </td>
-                              <td className="px-3 py-2.5 text-right align-middle font-semibold tabular-nums text-success">
+                              <td className="px-3 py-2.5 text-end align-middle font-semibold tabular-nums text-success">
                                 {formatMoney(record.netAmount, record.currencyCode)}
                               </td>
                               <td className="px-3 py-2.5 align-middle whitespace-nowrap text-muted-foreground">
@@ -752,7 +755,7 @@ export function TeacherPayoutsClient({
                               <td className="px-3 py-2.5 align-middle">
                                 <Badge variant={meta.variant}>{meta.label}</Badge>
                               </td>
-                              <td className="px-3 py-2.5 text-right align-middle">
+                              <td className="px-3 py-2.5 text-end align-middle">
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -761,14 +764,14 @@ export function TeacherPayoutsClient({
                                     void downloadPayslip(record.id, record.payslipNo)
                                   }
                                   disabled={downloadingPayslipId === record.id}
-                                  aria-label={`Download payslip ${record.payslipNo}`}
+                                  aria-label={t("payout.downloadPayslipAria", { no: record.payslipNo })}
                                 >
                                   {downloadingPayslipId === record.id ? (
                                     <Loader2 size={13} className="animate-spin" aria-hidden />
                                   ) : (
                                     <Download size={13} aria-hidden />
                                   )}
-                                  Download
+                                  {t("payout.download")}
                                 </Button>
                               </td>
                             </tr>
@@ -780,15 +783,15 @@ export function TeacherPayoutsClient({
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t p-4 text-xs text-muted-foreground">
                   <span>
-                    Total lifetime earnings paid:
+                    {t("payout.totalEarnings")}
                     <span className="ms-1 font-medium text-foreground">
-                      {formatMoney(lifetimeNetTotal, selected.currencyCode)}
+                      <bdi dir="ltr">{formatMoney(lifetimeNetTotal, selected.currencyCode)}</bdi>
                     </span>
                   </span>
                   <span>
-                    Average monthly net payout:
+                    {t("payout.avgNetPayout")}
                     <span className="ms-1 font-medium text-foreground">
-                      {formatMoney(averageMonthlyNet, selected.currencyCode)}
+                      <bdi dir="ltr">{formatMoney(averageMonthlyNet, selected.currencyCode)}</bdi>
                     </span>
                   </span>
                 </div>

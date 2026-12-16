@@ -22,6 +22,8 @@ import { currentClassLabel, studentFullName } from "@/lib/api/mappers";
 import { toTitleCase } from "@/lib/text";
 import { ageFromDob, formatAcademicDate } from "@/lib/format";
 import { studentStatusBadgeVariant } from "@/lib/student-status";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 /**
  * Mirrors the Academic Affairs student profile (components/students/
@@ -39,14 +41,14 @@ function Info({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-const DOC_SLOTS: Array<{ type: string; title: string; required: boolean }> = [
-  { type: "PROFILE_IMAGE", title: "Profile image", required: false },
-  { type: "NATIONAL_NUMBER", title: "National number", required: true },
-  { type: "NATIONAL_CARD", title: "National card", required: true },
-  { type: "PASSPORT", title: "Passport", required: false },
+const DOC_SLOTS: Array<{ type: string; titleKey: MessageKey; required: boolean }> = [
+  { type: "PROFILE_IMAGE", titleKey: "students.docProfileImage", required: false },
+  { type: "NATIONAL_NUMBER", titleKey: "students.docNationalNumber", required: true },
+  { type: "NATIONAL_CARD", titleKey: "students.docNationalCard", required: true },
+  { type: "PASSPORT", titleKey: "students.docPassport", required: false },
 ];
 
-const DAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAY_KEYS_LABEL: MessageKey[] = ["students.daySunday", "students.dayMonday", "students.dayTuesday", "students.dayWednesday", "students.dayThursday", "students.dayFriday", "students.daySaturday"];
 const DAY_KEYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 
 export function StudentProfileClient({
@@ -65,15 +67,16 @@ export function StudentProfileClient({
   initialTimetable: ApiTimetableEntry[];
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const [tab, setTab] = React.useState("personal");
   const student = initialStudent;
 
   if (!student) {
     return (
       <EmptyState
-        title="Student not found"
-        description={error || "The student record could not be loaded."}
-        action={{ label: "Back to Students", onClick: () => router.push("/academic/students") }}
+        title={t("students.notFound")}
+        description={error || t("students.errorLoadRecord")}
+        action={{ label: t("students.back"), onClick: () => router.push("/academic/students") }}
       />
     );
   }
@@ -84,17 +87,17 @@ export function StudentProfileClient({
     <div className="space-y-4">
       <div>
         <Button variant="ghost" size="sm" className="px-0" onClick={() => router.push("/academic/students")}>
-          <ArrowLeft size={14} /> Back to Students
+          <ArrowLeft size={14} className="rtl:-scale-x-100" aria-hidden /> {t("students.back")}
         </Button>
         <div className="mt-3 flex items-start gap-4">
           <StudentAvatar student={student} size="lg" />
           <div className="min-w-0">
             <h1 className="text-xl font-semibold">{toTitleCase(studentFullName(student))}</h1>
             <p className="text-sm text-muted-foreground mt-1">
-              {student.roleNumber || "—"} · {currentClassLabel(student) === "—" ? "—" : currentClassLabel(student)} · {student.status || "—"}
+              <bdi dir="ltr" className="tabular-nums">{student.roleNumber || "—"}</bdi> · <bdi>{currentClassLabel(student) === "—" ? "—" : currentClassLabel(student)}</bdi> · <bdi dir="ltr">{student.status || "—"}</bdi>
             </p>
           </div>
-          <div className="ml-auto shrink-0">
+          <div className="ms-auto shrink-0">
             <Badge variant={studentStatusBadgeVariant(student.status)}>{student.status}</Badge>
           </div>
         </div>
@@ -108,9 +111,9 @@ export function StudentProfileClient({
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">
         <TabsList>
-          <TabsTrigger value="personal">Personal & Guardian Info</TabsTrigger>
-          <TabsTrigger value="academic">Academic Record</TabsTrigger>
-          <TabsTrigger value="documents">Documents & Files ({documents.length})</TabsTrigger>
+          <TabsTrigger value="personal">{t("students.tabPersonal")}</TabsTrigger>
+          <TabsTrigger value="academic">{t("students.tabAcademic")}</TabsTrigger>
+          <TabsTrigger value="documents">{t("students.tabDocuments", { count: documents.length })}</TabsTrigger>
         </TabsList>
         <TabsContent value="personal">
           <PersonalTab student={student} guardians={initialGuardians} />
@@ -127,46 +130,47 @@ export function StudentProfileClient({
 }
 
 function PersonalTab({ student, guardians }: { student: ApiStudent; guardians: ApiStudentGuardianLink[] }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle className="text-sm">Student Information</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-sm">{t("students.info")}</CardTitle></CardHeader>
           <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
-            <Info label="Role number" value={<span className="font-mono text-xs">{student.roleNumber}</span>} />
-            <Info label="Gender" value={student.gender ?? "—"} />
+            <Info label={t("students.roleNumber")} value={<bdi dir="ltr" className="font-mono text-xs tabular-nums">{student.roleNumber}</bdi>} />
+            <Info label={t("students.gender")} value={student.gender ?? "—"} />
             <Info
-              label="Date of birth"
+              label={t("students.dateOfBirth")}
               value={student.dateOfBirth ? formatAcademicDate(student.dateOfBirth) : "—"}
             />
-            <Info label="Age" value={ageFromDob(student.dateOfBirth) != null ? String(ageFromDob(student.dateOfBirth)) : "—"} />
+            <Info label={t("students.age")} value={ageFromDob(student.dateOfBirth) != null ? <bdi dir="ltr" className="tabular-nums">{String(ageFromDob(student.dateOfBirth))}</bdi> : "—"} />
             {/* The student model has no blood-group field; the row stays per spec with an em-dash. */}
-            <Info label="Blood group" value="—" />
-            <Info label="Education level" value={student.educationLevel ?? "—"} />
-            <Info label="Grade" value={student.grade ?? "—"} />
-            <Info label="Mother" value={student.motherFullname ? toTitleCase(student.motherFullname) : "—"} />
-            <Info label="Father" value={student.fatherFullname ? toTitleCase(student.fatherFullname) : "—"} />
-            <Info label="Joined" value={formatAcademicDate(student.admissionDate ?? student.createdAt)} />
+            <Info label={t("students.bloodGroup")} value="—" />
+            <Info label={t("students.educationLevel")} value={<bdi>{student.educationLevel ?? "—"}</bdi>} />
+            <Info label={t("students.grade")} value={<bdi>{student.grade ?? "—"}</bdi>} />
+            <Info label={t("students.mother")} value={student.motherFullname ? <bdi>{toTitleCase(student.motherFullname)}</bdi> : "—"} />
+            <Info label={t("students.father")} value={student.fatherFullname ? <bdi>{toTitleCase(student.fatherFullname)}</bdi> : "—"} />
+            <Info label={t("students.joined")} value={<bdi dir="ltr">{formatAcademicDate(student.admissionDate ?? student.createdAt)}</bdi>} />
           </CardContent>
         </Card>
         <Card>
-          <CardHeader><CardTitle className="text-sm">Contact Information</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-sm">{t("students.contactInfo")}</CardTitle></CardHeader>
           <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
-            <Info label="Residence address" value={student.address ?? "—"} />
-            <Info label="Phone" value={student.phone ? <span className="font-mono text-xs">{student.phone}</span> : "—"} />
-            <Info label="Former school" value={student.formerSchoolName ?? "—"} />
-            <Info label="Transferred" value={student.isTransferred ? "Yes" : "No"} />
+            <Info label={t("students.residenceAddress")} value={<bdi>{student.address ?? "—"}</bdi>} />
+            <Info label={t("people.colPhone")} value={student.phone ? <bdi dir="ltr" className="font-mono text-xs tabular-nums">{student.phone}</bdi> : "—"} />
+            <Info label={t("students.formerSchool")} value={<bdi>{student.formerSchoolName ?? "—"}</bdi>} />
+            <Info label={t("students.transferred")} value={student.isTransferred ? t("common.yes") : t("common.no")} />
           </CardContent>
         </Card>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm flex items-center gap-2"><UserRound size={14} aria-hidden /> Guardians</CardTitle>
+          <CardTitle className="text-sm flex items-center gap-2"><UserRound size={14} aria-hidden /> {t("students.guardians")}</CardTitle>
         </CardHeader>
         <CardContent>
           {guardians.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No guardians on file. The stored father/mother names above are the only contact details on the list payload.</p>
+            <p className="text-sm text-muted-foreground">{t("students.noGuardians")}</p>
           ) : (
             <GuardiansTable links={guardians} />
           )}
@@ -188,6 +192,7 @@ type GuardianRow = {
 };
 
 function GuardiansTable({ links }: { links: ApiStudentGuardianLink[] }) {
+  const { t } = useI18n();
   const rows: GuardianRow[] = links.map((link) => ({
     id: link.guardianId,
     name: toTitleCase(`${link.guardian.firstName} ${link.guardian.lastName ?? ""}`),
@@ -201,7 +206,7 @@ function GuardiansTable({ links }: { links: ApiStudentGuardianLink[] }) {
   const columns: Column<GuardianRow>[] = [
     {
       id: "name",
-      header: "Name",
+      header: t("people.colName"),
       accessor: (row) => (
         <span>
           <span className="block font-medium">{row.name}</span>
@@ -210,16 +215,16 @@ function GuardiansTable({ links }: { links: ApiStudentGuardianLink[] }) {
       ),
       sortable: true,
     },
-    { id: "guardianNumber", header: "Guardian ID", accessor: (row) => <span className="font-mono text-xs">{row.guardianNumber}</span> },
-    { id: "phone", header: "Phone", accessor: (row) => <span className="font-mono text-xs">{row.phone}</span> },
+    { id: "guardianNumber", header: t("students.guardianId"), accessor: (row) => <bdi dir="ltr" className="font-mono text-xs tabular-nums">{row.guardianNumber}</bdi> },
+    { id: "phone", header: t("people.colPhone"), accessor: (row) => <bdi dir="ltr" className="font-mono text-xs tabular-nums">{row.phone}</bdi> },
     {
       id: "flags",
-      header: "Flags",
+      header: t("students.flags"),
       accessor: (row) => (
         <span className="flex flex-wrap gap-1">
-          {row.primary ? <Badge variant="secondary">Primary</Badge> : null}
-          {row.emergency ? <Badge variant="warning">Emergency</Badge> : null}
-          {row.canPickup ? <Badge variant="outline">Can pick up</Badge> : null}
+          {row.primary ? <Badge variant="secondary">{t("students.primary")}</Badge> : null}
+          {row.emergency ? <Badge variant="warning">{t("students.emergency")}</Badge> : null}
+          {row.canPickup ? <Badge variant="outline">{t("students.canPickup")}</Badge> : null}
           {!row.primary && !row.emergency && !row.canPickup ? <span className="text-muted-foreground">—</span> : null}
         </span>
       ),
@@ -230,8 +235,8 @@ function GuardiansTable({ links }: { links: ApiStudentGuardianLink[] }) {
       data={rows}
       columns={columns}
       getRowId={(row) => row.id}
-      emptyTitle="No guardians linked"
-      emptyDescription="Guardian records appear here once linked in the Academic portal."
+      emptyTitle={t("students.noGuardiansLinked")}
+      emptyDescription={t("students.noGuardiansLinkedDesc")}
     />
   );
 }
@@ -247,6 +252,7 @@ function AcademicTab({
   timetable: ApiTimetableEntry[];
   attendance: ApiStudentAttendanceRecord[];
 }) {
+  const { t } = useI18n();
   // Attendance rule (mirrored from the academic AttendanceTab): PRESENT +
   // LATE count as attended; EXCUSED sessions are excluded from the rate
   // denominator; unknown statuses count toward the total but not attended.
@@ -284,48 +290,48 @@ function AcademicTab({
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle className="text-sm flex items-center gap-2"><GraduationCap size={14} aria-hidden /> Homeroom & Enrollment</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-sm flex items-center gap-2"><GraduationCap size={14} aria-hidden /> {t("students.homeroomEnrollment")}</CardTitle></CardHeader>
           <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
-            <Info label="Class" value={currentClassLabel(student) === "—" ? "—" : currentClassLabel(student)} />
-            <Info label="Track" value={
+            <Info label={t("students.class")} value={<bdi>{currentClassLabel(student) === "—" ? "—" : currentClassLabel(student)}</bdi>} />
+            <Info label={t("students.track")} value={
               (() => {
                 const track = student.enrollments?.[0]?.schoolClass?.track;
                 if (!track) return "—";
-                return <Badge variant="outline">{track === "SCIENCE" ? "Science" : "Art"}</Badge>;
+                return <Badge variant="outline">{track === "SCIENCE" ? t("students.science") : t("students.art")}</Badge>;
               })()
             } />
-            <Info label="Education level" value={student.educationLevel ?? "—"} />
-            <Info label="Enrollment status" value={student.enrollments?.[0]?.status ?? "—"} />
-            <Info label="Homeroom teacher" value={schoolClass?.classTeacher?.user ? toTitleCase(`${schoolClass.classTeacher.user.firstName} ${schoolClass.classTeacher.user.lastName ?? ""}`) : "—"} />
-            <Info label="Class size" value={schoolClass?.counts?.students != null ? String(schoolClass.counts.students) : "—"} />
+            <Info label={t("students.educationLevel")} value={<bdi>{student.educationLevel ?? "—"}</bdi>} />
+            <Info label={t("students.enrollmentStatus")} value={<bdi dir="ltr">{student.enrollments?.[0]?.status ?? "—"}</bdi>} />
+            <Info label={t("students.homeroomTeacher")} value={schoolClass?.classTeacher?.user ? <bdi>{toTitleCase(`${schoolClass.classTeacher.user.firstName} ${schoolClass.classTeacher.user.lastName ?? ""}`)}</bdi> : "—"} />
+            <Info label={t("students.classSize")} value={schoolClass?.counts?.students != null ? <bdi dir="ltr" className="tabular-nums">{String(schoolClass.counts.students)}</bdi> : "—"} />
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="text-sm">Attendance Summary</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-sm">{t("students.attendanceSummary")}</CardTitle></CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div className="rounded-lg border bg-muted/30 p-3">
-                <p className="text-2xl font-semibold">{summary.percentage}%</p>
-                <p className="text-xs text-muted-foreground">Attendance rate</p>
+                <p className="text-2xl font-semibold"><bdi dir="ltr" className="tabular-nums">{summary.percentage}%</bdi></p>
+                <p className="text-xs text-muted-foreground">{t("students.attendanceRate")}</p>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <p className="text-sm"><span className="block text-lg font-semibold">{summary.absent}</span><span className="text-xs text-muted-foreground">Days absent</span></p>
-                <p className="text-sm"><span className="block text-lg font-semibold">{summary.late}</span><span className="text-xs text-muted-foreground">Days late</span></p>
-                <p className="text-sm"><span className="block text-lg font-semibold">{summary.excused}</span><span className="text-xs text-muted-foreground">Excused</span></p>
-                <p className="text-sm"><span className="block text-lg font-semibold">{summary.total}</span><span className="text-xs text-muted-foreground">Sessions recorded</span></p>
+                <p className="text-sm"><span className="block text-lg font-semibold"><bdi dir="ltr" className="tabular-nums">{summary.absent}</bdi></span><span className="text-xs text-muted-foreground">{t("students.daysAbsent")}</span></p>
+                <p className="text-sm"><span className="block text-lg font-semibold"><bdi dir="ltr" className="tabular-nums">{summary.late}</bdi></span><span className="text-xs text-muted-foreground">{t("students.daysLate")}</span></p>
+                <p className="text-sm"><span className="block text-lg font-semibold"><bdi dir="ltr" className="tabular-nums">{summary.excused}</bdi></span><span className="text-xs text-muted-foreground">{t("students.excused")}</span></p>
+                <p className="text-sm"><span className="block text-lg font-semibold"><bdi dir="ltr" className="tabular-nums">{summary.total}</bdi></span><span className="text-xs text-muted-foreground">{t("students.sessionsRecorded")}</span></p>
               </div>
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">EXCUSED sessions are excluded from the rate denominator, matching the Academic portal.</p>
+            <p className="mt-2 text-xs text-muted-foreground">{t("students.excusedNote")}</p>
           </CardContent>
         </Card>
       </div>
 
       <Card>
-        <CardHeader><CardTitle className="text-sm flex items-center gap-2"><CalendarDays size={14} aria-hidden /> Class Schedule</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-sm flex items-center gap-2"><CalendarDays size={14} aria-hidden /> {t("students.classSchedule")}</CardTitle></CardHeader>
         <CardContent>
           {periods.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No regular timetable periods published for this student&apos;s class yet.</p>
+            <p className="text-sm text-muted-foreground">{t("students.noTimetable")}</p>
           ) : (
             <div className="space-y-2">
               {DAY_KEYS.map((day, index) => {
@@ -333,12 +339,12 @@ function AcademicTab({
                 if (dayEntries.length === 0) return null;
                 return (
                   <div key={day} className="rounded-lg border p-3">
-                    <p className="text-xs font-medium text-muted-foreground">{DAY_LABELS[index]}</p>
+                    <p className="text-xs font-medium text-muted-foreground">{t(DAY_KEYS_LABEL[index])}</p>
                     <ul className="mt-1 grid gap-1 text-sm sm:grid-cols-2">
                       {dayEntries.map((entry) => (
                         <li key={entry.id} className="flex flex-wrap gap-x-2">
-                          <span className="font-mono text-xs text-muted-foreground">P{entry.periodNo}</span>
-                          <span className="font-medium">{entry.subject?.name ?? "—"}</span>
+                          <span className="font-mono text-xs text-muted-foreground"><bdi dir="ltr">{t("students.periodShort", { no: entry.periodNo })}</bdi></span>
+                          <span className="font-medium"><bdi>{entry.subject?.name ?? "—"}</bdi></span>
                           <span className="text-muted-foreground">
                             {entry.teacher?.user ? `· ${toTitleCase(`${entry.teacher.user.firstName} ${entry.teacher.user.lastName ?? ""}`)}` : ""}
                             {entry.room ? ` · ${entry.room}` : ""}
@@ -358,6 +364,7 @@ function AcademicTab({
 }
 
 function DocumentsTab({ documents }: { documents: NonNullable<ApiStudent["documents"]> }) {
+  const { t } = useI18n();
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {DOC_SLOTS.map((slot) => {
@@ -366,9 +373,9 @@ function DocumentsTab({ documents }: { documents: NonNullable<ApiStudent["docume
           return (
             <Card key={slot.type}>
               <CardContent className="p-4">
-                <p className="text-sm font-medium">{slot.title}</p>
+                <p className="text-sm font-medium">{t(slot.titleKey)}</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {slot.required ? "Required — not provided" : "Not provided"}
+                  {slot.required ? t("students.docRequiredMissing") : t("students.docNotProvided")}
                 </p>
               </CardContent>
             </Card>
@@ -378,7 +385,7 @@ function DocumentsTab({ documents }: { documents: NonNullable<ApiStudent["docume
           <Card key={slot.type}>
             <CardContent className="space-y-3 p-4">
               <div>
-                <p className="text-sm font-medium">{slot.title}</p>
+                <p className="text-sm font-medium">{t(slot.titleKey)}</p>
                 <p className="text-xs text-muted-foreground truncate">{doc.originalName}</p>
               </div>
               <DocumentViewer document={doc} />

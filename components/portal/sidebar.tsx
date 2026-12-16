@@ -94,9 +94,9 @@ export function Sidebar() {
   return (
     <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e bg-background p-4 md:flex print:hidden">
       <p className="px-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        Admin Portal
+        {t("shell.adminPortal")}
       </p>
-      <nav aria-label="Admin portal" className="mt-4 flex flex-1 flex-col gap-4 overflow-y-auto">
+      <nav aria-label={t("shell.adminPortal")} className="mt-4 flex flex-1 flex-col gap-4 overflow-y-auto">
         {NAV_SECTIONS_DATA.filter((section) => sectionVisible(section, roles)).map((section) => (
           <div key={section.titleKey}>
             <p className="px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">

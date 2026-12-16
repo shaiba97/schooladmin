@@ -3,16 +3,22 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, ShieldCheck, X } from "lucide-react";
+import { ChevronDown, Globe, Menu, ShieldCheck, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAV_SECTIONS_DATA } from "@/components/portal/sidebar";
 import { useSessionRoles } from "@/components/auth/session-roles";
 import { useI18n } from "@/lib/i18n/locale-provider";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export function MobileTopBar() {
   const pathname = usePathname();
   const roles = useSessionRoles();
-  const { t } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const [open, setOpen] = React.useState(false);
 
   React.useEffect(() => {
@@ -31,19 +37,44 @@ export function MobileTopBar() {
           type="button"
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
-          aria-label={open ? "Close menu" : "Open menu"}
+          aria-label={open ? t("shell.closeMenu") : t("shell.openMenu")}
           className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           {open ? <X size={20} aria-hidden /> : <Menu size={20} aria-hidden />}
         </button>
         <ShieldCheck size={20} className="shrink-0 text-muted-foreground" aria-hidden />
         <p className="min-w-0 flex-1 truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Admin Portal
+          {t("shell.adminPortal")}
         </p>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            type="button"
+            aria-label={t("shell.language")}
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Globe size={16} aria-hidden />
+            <span>{locale === "en" ? "EN" : "AR"}</span>
+            <ChevronDown size={12} className="opacity-60" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-[140px]">
+            <DropdownMenuItem
+              className={"cursor-pointer" + (locale === "en" ? " bg-accent text-accent-foreground" : "")}
+              onClick={() => setLocale("en")}
+            >
+              English
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className={"cursor-pointer" + (locale === "ar" ? " bg-accent text-accent-foreground" : "")}
+              onClick={() => setLocale("ar")}
+            >
+              العربية
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {open && (
         <nav
-          aria-label="Admin portal"
+          aria-label={t("shell.adminPortal")}
           className="max-h-[70vh] overflow-y-auto border-t bg-background px-4 py-3"
         >
           <div className="flex flex-col gap-4">

@@ -10,12 +10,17 @@ import {
 } from "@/lib/api/finance";
 import { listFinancePayouts, type ApiPayout } from "@/lib/api/payroll";
 import { academicErrorMessage } from "@/lib/format";
+import { cookies } from "next/headers";
+import { LOCALE_COOKIE, isPortalLocale } from "@/lib/i18n/config";
+import { ar, en } from "@/lib/i18n/messages";
 
 export const metadata: Metadata = {
   title: "Financial Dashboard | School Admin",
 };
 
 export default async function Page() {
+  const cookieLocale = (await cookies()).get(LOCALE_COOKIE)?.value;
+  const dict = isPortalLocale(cookieLocale) && cookieLocale === "ar" ? ar : en;
   let stats: FinanceDashboardStats | null = null;
   let payments: ApiFinancePayment[] = [];
   let expenses: ApiFinanceExpense[] = [];
@@ -43,16 +48,16 @@ export default async function Page() {
   ]);
 
   if (statsResult.ok) stats = statsResult.value;
-  else errors.push(academicErrorMessage(statsResult.cause, "Unable to load financial stats"));
+  else errors.push(academicErrorMessage(statsResult.cause, dict["dash.refreshFailed"]));
 
   if (paymentsResult.ok) payments = paymentsResult.value;
-  else errors.push(academicErrorMessage(paymentsResult.cause, "Unable to load payments"));
+  else errors.push(academicErrorMessage(paymentsResult.cause, dict["pay.errorLoad"]));
 
   if (expensesResult.ok) expenses = expensesResult.value;
-  else errors.push(academicErrorMessage(expensesResult.cause, "Unable to load expenses"));
+  else errors.push(academicErrorMessage(expensesResult.cause, dict["exp.errorLoad"]));
 
   if (payoutsResult.ok) payouts = payoutsResult.value;
-  else errors.push(academicErrorMessage(payoutsResult.cause, "Unable to load payouts"));
+  else errors.push(academicErrorMessage(payoutsResult.cause, dict["payout.errorLoad"]));
 
   return (
     <FinanceDashboardClient

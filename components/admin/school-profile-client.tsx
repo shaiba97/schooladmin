@@ -3,6 +3,8 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { ApiError } from "@/lib/api/client";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 import {
   schoolAdminOverview,
   updateSchoolAdminProfile,
@@ -15,15 +17,16 @@ import { TenantInfoCard } from "@/components/admin/tenant-info-card";
 import { SubscriptionCard } from "@/components/admin/subscription-card";
 import { PositionsCard } from "@/components/admin/positions-card";
 
-const TABS = [
-  { key: "general", label: "Personal & School" },
-  { key: "subscription", label: "Subscription" },
-  { key: "roles", label: "Positions" },
-] as const;
+const TABS: { key: "general" | "subscription" | "roles"; labelKey: MessageKey }[] = [
+  { key: "general", labelKey: "adm.tabGeneral" },
+  { key: "subscription", labelKey: "adm.tabSubscription" },
+  { key: "roles", labelKey: "adm.tabPositions" },
+];
 
 type TabKey = (typeof TABS)[number]["key"];
 
 export function SchoolProfileClient() {
+  const { t } = useI18n();
   const searchParams = useSearchParams();
   const requested = searchParams.get("tab") ?? "general";
   const initialTab = (TABS.some((tab) => tab.key === requested)
@@ -42,12 +45,12 @@ export function SchoolProfileClient() {
       setOverview(await schoolAdminOverview());
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Could not load your school profile.",
+        err instanceof ApiError ? err.message : t("adm.errorLoadProfile"),
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   React.useEffect(() => {
     void load();
@@ -72,7 +75,7 @@ export function SchoolProfileClient() {
   if (!overview) {
     return (
       <div className="border-t border-destructive/40 pt-4">
-        <p className="text-sm font-medium text-destructive">Profile unavailable</p>
+        <p className="text-sm font-medium text-destructive">{t("adm.profileUnavailable")}</p>
         <p className="mt-1 text-sm text-muted-foreground">{error}</p>
       </div>
     );
@@ -81,9 +84,9 @@ export function SchoolProfileClient() {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight">School Profile</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{t("adm.schoolProfileTitle")}</h1>
         <p className="text-sm text-muted-foreground">
-          Your account, your school, and the plan it pays for.
+          {t("adm.profileSubtitle")}
         </p>
       </header>
 
@@ -91,7 +94,7 @@ export function SchoolProfileClient() {
         <TabsList className="w-full justify-start">
           {TABS.map((entry) => (
             <TabsTrigger key={entry.key} value={entry.key}>
-              {entry.label}
+              {t(entry.labelKey)}
             </TabsTrigger>
           ))}
         </TabsList>

@@ -4,50 +4,52 @@ import Link from "next/link";
 import { ArrowRight, CalendarDays, ClipboardList, Receipt, Wallet } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 const SHORTCUTS = [
   {
     href: "/school/admin/exams",
-    label: "Examination Center",
-    caption: "Exams, rooms, and results",
+    labelKey: "nav.examinationCenter",
+    captionKey: "dashboard.shortcutExamsCaption",
     icon: ClipboardList,
     accent: "bg-foreground/[0.04] ring-1 ring-border text-foreground",
   },
   {
     href: "/school/admin/finance/payments",
-    label: "Student Payment Ledgers",
-    caption: "Fees, installments, receipts",
+    labelKey: "dashboard.shortcutPaymentsLabel",
+    captionKey: "dashboard.shortcutPaymentsCaption",
     icon: Receipt,
     accent: "bg-foreground/[0.04] ring-1 ring-border text-foreground",
   },
   {
     href: "/school/admin/finance/payouts",
-    label: "Teacher Payouts",
-    caption: "Payroll runs and payslips",
+    labelKey: "nav.teacherPayouts",
+    captionKey: "dashboard.shortcutPayoutsCaption",
     icon: Wallet,
     accent: "bg-foreground/[0.04] ring-1 ring-border text-foreground",
   },
   {
     href: "/school/admin/staff/attendance",
-    label: "Staff Attendance",
-    caption: "Daily presence tracking",
+    labelKey: "nav.staffAttendance",
+    captionKey: "dashboard.shortcutAttendanceCaption",
     icon: CalendarDays,
     accent: "bg-foreground/[0.04] ring-1 ring-border text-foreground",
   },
 ];
 
 export function ShortcutCards() {
+  const { t } = useI18n();
   return (
     <Card className="gap-0">
       <CardHeader className="border-b">
-        <CardTitle>Quick shortcuts</CardTitle>
-        <CardDescription>Jump straight into the busiest operational centers.</CardDescription>
+        <CardTitle>{t("dashboard.shortcutsTitle")}</CardTitle>
+        <CardDescription>{t("dashboard.shortcutsDesc")}</CardDescription>
       </CardHeader>
       <CardContent className="p-3">
         {SHORTCUTS.length === 0 ? (
-          <EmptyState title="No shortcuts configured" />
+          <EmptyState title={t("dashboard.shortcutsEmpty")} />
         ) : (
-          <nav aria-label="Quick shortcuts" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          <nav aria-label={t("dashboard.shortcutsAria")} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             {SHORTCUTS.map((shortcut) => {
               const Icon = shortcut.icon;
               return (
@@ -63,13 +65,13 @@ export function ShortcutCards() {
                     <Icon size={16} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{shortcut.label}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{shortcut.caption}</span>
+                    <span className="block truncate text-sm font-medium">{t(shortcut.labelKey as never)}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{t(shortcut.captionKey as never)}</span>
                   </span>
                   <ArrowRight
                     size={16}
                     aria-hidden
-                    className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+                    className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100 group-hover:text-foreground"
                   />
                 </Link>
               );

@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import { useRealtimeEvent } from "@/lib/realtime/socket";
 import { DayAttendanceBadge, StatChip } from "./attendance-badges";
 import { DAY_OF_WEEK_KEYS, addDays, fromDayKey } from "./workdays";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
+
+type Translator = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 export type DetailRecord = {
   dateKey: string;
@@ -18,22 +22,24 @@ export type DetailRecord = {
 
 type DetailType = "student" | "teacher" | "staff";
 
-const YEAR_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
-
-const STATUSES: Record<DetailType, { ids: string[]; labels: Record<string, string> }> = {
-  student: {
-    ids: ["PRESENT", "ABSENT", "LATE", "EXCUSED"],
-    labels: { PRESENT: "Present", ABSENT: "Absent", LATE: "Late", EXCUSED: "Excused" },
-  },
-  teacher: {
-    ids: ["PRESENT", "ABSENT", "LEAVE"],
-    labels: { PRESENT: "Present", ABSENT: "Absent", LEAVE: "On leave" },
-  },
-  staff: {
-    ids: ["PRESENT", "ABSENT", "LEAVE"],
-    labels: { PRESENT: "Present", ABSENT: "Absent", LEAVE: "On leave" },
-  },
+const STATUS_LABEL_KEYS: Record<string, MessageKey> = {
+  PRESENT: "att.statusPresent",
+  ABSENT: "att.statusAbsent",
+  LATE: "att.statusLate",
+  EXCUSED: "att.statusExcused",
+  LEAVE: "att.statusOnLeave",
 };
+
+const STATUSES: Record<DetailType, { ids: string[] }> = {
+  student: { ids: ["PRESENT", "ABSENT", "LATE", "EXCUSED"] },
+  teacher: { ids: ["PRESENT", "ABSENT", "LEAVE"] },
+  staff: { ids: ["PRESENT", "ABSENT", "LEAVE"] },
+};
+
+function statusLabel(id: string, t: Translator) {
+  const key = STATUS_LABEL_KEYS[id];
+  return key ? t(key) : id;
+}
 
 type Props = {
   type: DetailType;
@@ -52,8 +58,19 @@ function monthRange(month: string) {
   return {
     from: `${y}-${pad(m)}-01`,
     to: `${y}-${pad(m)}-${pad(last.getUTCDate())}`,
-    label: `${YEAR_MONTHS[m - 1]} ${y}`,
+    year: y,
+    monthIndex: m - 1,
   };
+}
+
+function monthText(month: string, locale: string) {
+  const range = monthRange(month);
+  if (!range) return month;
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-u-nu-latn" : "en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(range.year, range.monthIndex, 1)));
 }
 
 function shiftMonth(month: string, offset: number) {
@@ -84,6 +101,7 @@ function monthCalendarRows(month: string): string[][] {
 export function AttendanceDetailClient(props: Props) {
   const { type, member, records, schoolDays, loadError } = props;
   const router = useRouter();
+  const { t, locale } = useI18n();
   const [month, setMonth] = React.useState(currentMonth());
   const [statusFilter, setStatusFilter] = React.useState("");
 
@@ -96,6 +114,18 @@ export function AttendanceDetailClient(props: Props) {
 
   const vocab = STATUSES[type];
   const range = React.useMemo(() => monthRange(month), [month]);
+  const monthDisplay = range ? monthText(month, locale) : month;
+  const weekdays = React.useMemo(() => t("att.weekdaysShort").split(","), [t]);
+  const dateFormatter = React.useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale === "ar" ? "ar-u-nu-latn" : "en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      }),
+    [locale],
+  );
 
   const monthRows = React.useMemo(
     () =>
@@ -144,8 +174,8 @@ export function AttendanceDetailClient(props: Props) {
         href={backHref}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-ring"
       >
-        <ArrowLeft size={14} />
-        Back to attendance workspace
+        <ArrowLeft size={14} className="rtl:-scale-x-100" />
+        {t("att.back")}
       </Link>
 
       <div className="rounded-xl border bg-card p-5">
@@ -156,10 +186,10 @@ export function AttendanceDetailClient(props: Props) {
             <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground">{member.initials}</span>
           )}
           <div>
-            <h1 className="text-lg font-semibold tracking-tight">{member.name}</h1>
+            <h1 className="text-lg font-semibold tracking-tight"><bdi>{member.name}</bdi></h1>
             <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
               {member.lines.map((line, i) => (
-                <span key={i}>{line}</span>
+                <span key={i}><bdi>{line}</bdi></span>
               ))}
             </div>
           </div>
@@ -168,7 +198,7 @@ export function AttendanceDetailClient(props: Props) {
 
       {member.notFound ? (
         <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          This {type} is not visible with your current access — showing an empty log.
+          {t("att.notVisible", { type: t(type === "student" ? "att.typeStudent" : type === "teacher" ? "att.typeTeacher" : "att.typeStaff") })}
         </p>
       ) : null}
       {loadError ? (
@@ -177,31 +207,31 @@ export function AttendanceDetailClient(props: Props) {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5">
-          <Button variant="outline" size="sm" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Previous month">
-            <ChevronLeft size={15} />
+          <Button variant="outline" size="sm" onClick={() => setMonth(shiftMonth(month, -1))} aria-label={t("sa.prevMonth")}>
+            <ChevronLeft size={15} className="rtl:-scale-x-100" />
           </Button>
-          <span className="min-w-32 text-center text-sm font-medium">{range?.label ?? month}</span>
-          <Button variant="outline" size="sm" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Next month">
-            <ChevronRight size={15} />
+          <span className="min-w-32 text-center text-sm font-medium"><bdi>{monthDisplay}</bdi></span>
+          <Button variant="outline" size="sm" onClick={() => setMonth(shiftMonth(month, 1))} aria-label={t("sa.nextMonth")}>
+            <ChevronRight size={15} className="rtl:-scale-x-100" />
           </Button>
-          <Button variant="ghost" size="sm" className="ml-1 text-xs text-muted-foreground" onClick={() => setMonth(currentMonth())}>
-            Current month
+          <Button variant="ghost" size="sm" className="ms-1 text-xs text-muted-foreground" onClick={() => setMonth(currentMonth())}>
+            {t("att.currentMonth")}
           </Button>
         </div>
         <div className="flex flex-wrap gap-2">
           {vocab.ids.map((id) => (
-            <StatChip key={id} label={vocab.labels[id] ?? id} value={String(counts.tally[id])} />
+            <StatChip key={id} label={statusLabel(id, t)} value={String(counts.tally[id])} />
           ))}
-          <StatChip label="Rate" value={counts.rate ?? "—"} />
+          <StatChip label={t("att.rate")} value={counts.rate ?? "—"} />
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border bg-card" aria-label={`Attendance calendar for ${range?.label ?? month}`}>
+      <div className="overflow-x-auto rounded-lg border bg-card" aria-label={t("att.calendarAria", { month: monthDisplay })}>
         <table className="w-full table-fixed text-center text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-[11px] uppercase tracking-wide text-muted-foreground">
-              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-                <th key={d} scope="col" className="px-2 py-2 font-medium">{d}</th>
+              {weekdays.map((d, index) => (
+                <th key={index} scope="col" className="px-2 py-2 font-medium">{d}</th>
               ))}
             </tr>
           </thead>
@@ -211,7 +241,7 @@ export function AttendanceDetailClient(props: Props) {
                 {row.map((key, j) => {
                   if (key === "") {
                     return (
-                      <td key={j} className="h-20 border-l bg-muted/20 px-1 py-1" aria-hidden>
+                      <td key={j} className="h-20 border-s bg-muted/20 px-1 py-1" aria-hidden>
                         <span className="text-[10px] text-muted-foreground/40">·</span>
                       </td>
                     );
@@ -221,17 +251,17 @@ export function AttendanceDetailClient(props: Props) {
                   const school = isSchoolDay(dowIndex);
                   if (!school) {
                     return (
-                      <td key={key} className="h-20 border-l bg-muted/20 px-1 py-1 align-top" aria-label={`${key} — non-school day`}>
+                      <td key={key} className="h-20 border-s bg-muted/20 px-1 py-1 align-top" aria-label={t("att.nonSchoolDay", { date: key })}>
                         <span className="block pt-0.5 text-[10px] text-muted-foreground/40">{String(day.getUTCDate()).padStart(2, "0")}</span>
                       </td>
                     );
                   }
                   const record = monthRows.find((r) => r.dateKey === key);
                   return (
-                    <td key={key} className="h-20 border-l px-1 py-1 align-top transition-colors hover:bg-muted/30">
+                    <td key={key} className="h-20 border-s px-1 py-1 align-top transition-colors hover:bg-muted/30">
                       <span className="block pt-0.5 text-[10px] tabular-nums text-muted-foreground">{String(day.getUTCDate()).padStart(2, "0")}</span>
                       <span className="mt-1 block">
-                        {record ? <DayAttendanceBadge status={record.status} /> : <span className="text-[10px] text-muted-foreground/40" aria-label="no record">·</span>}
+                        {record ? <DayAttendanceBadge status={record.status} /> : <span className="text-[10px] text-muted-foreground/40" aria-label={t("att.noRecord")}>·</span>}
                       </span>
                     </td>
                   );
@@ -243,46 +273,46 @@ export function AttendanceDetailClient(props: Props) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">History</span>
+        <span className="text-muted-foreground">{t("att.history")}</span>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          aria-label="Filter history by status"
+          aria-label={t("att.filterHistoryAria")}
           className="h-9 rounded-md border border-input bg-transparent px-2.5 text-sm focus-visible:outline focus-visible:outline-ring"
         >
-          <option value="">All statuses</option>
+          <option value="">{t("att.allStatuses")}</option>
           {vocab.ids.map((id) => (
-            <option key={id} value={id}>{vocab.labels[id] ?? id}</option>
+            <option key={id} value={id}>{statusLabel(id, t)}</option>
           ))}
         </select>
-        <span className="text-xs text-muted-foreground">{historyRows.length} record(s)</span>
+        <span className="text-xs text-muted-foreground">{t("att.recordsCount", { count: historyRows.length })}</span>
       </div>
 
       {historyRows.length === 0 ? (
         <div className="rounded-lg border bg-card px-4 py-10 text-center text-sm text-muted-foreground">
-          {statusFilter ? "No records with this status." : "No attendance records yet."}
+          {statusFilter ? t("att.noRecordsStatus") : t("att.noRecordsYet")}
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th scope="col" className="px-4 py-2.5 font-medium">Date</th>
-                <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
-                <th scope="col" className="px-4 py-2.5 font-medium">Remarks</th>
+              <tr className="border-b bg-muted/40 text-start text-xs uppercase tracking-wide text-muted-foreground">
+                <th scope="col" className="px-4 py-2.5 font-medium">{t("att.colDate")}</th>
+                <th scope="col" className="px-4 py-2.5 font-medium">{t("att.colStatus")}</th>
+                <th scope="col" className="px-4 py-2.5 font-medium">{t("att.colRemarks")}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {historyRows.map((row, i) => {
                 const day = fromDayKey(row.dateKey);
-                const label = `${YEAR_MONTHS[day.getUTCMonth()].slice(0, 3)} ${String(day.getUTCDate()).padStart(2, "0")}, ${day.getUTCFullYear()}`;
+                const label = dateFormatter.format(day);
                 return (
                   <tr key={`${row.dateKey}-${i}`} className="transition-colors hover:bg-muted/30">
-                    <td className="px-4 py-2 tabular-nums">{label}</td>
+                    <td className="px-4 py-2 tabular-nums"><bdi>{label}</bdi></td>
                     <td className="px-4 py-2"><DayAttendanceBadge status={row.status} /></td>
                     <td className="px-4 py-2 text-muted-foreground">
-                      {row.remarks || "—"}
-                      {row.leftAt ? <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">left {row.leftAt}</span> : null}
+                      <bdi>{row.remarks || "—"}</bdi>
+                      {row.leftAt ? <span className="ms-2 rounded bg-muted px-1.5 py-0.5 text-xs"><bdi>{t("att.leftAtShort", { time: row.leftAt })}</bdi></span> : null}
                     </td>
                   </tr>
                 );

@@ -32,6 +32,10 @@ import {
 import { currentClassLabel, studentFullName } from "@/lib/api/mappers";
 import { academicErrorMessage, formatAcademicDate } from "@/lib/format";
 import type { ApiStudent, ApiStudentAttendanceRecord, ApiStudentResult } from "@/lib/api/types";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
+
+type Translator = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 function toNumber(value: number | string | null | undefined): number | null {
   if (value == null) return null;
@@ -39,24 +43,28 @@ function toNumber(value: number | string | null | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-const GRADE_LABELS: Record<number, string> = {
-  1: "1st Secondary",
-  2: "2nd Secondary",
-  3: "3rd Secondary",
-  6: "6th Intermediate",
-  7: "7th Intermediate",
-  8: "8th Intermediate",
-  9: "9th Intermediate",
+const GRADE_KEYS: Record<number, MessageKey> = {
+  1: "exams.grade1",
+  2: "exams.grade2",
+  3: "exams.grade3",
+  6: "exams.grade6",
+  7: "exams.grade7",
+  8: "exams.grade8",
+  9: "exams.grade9",
 };
 
-function levelLabel(level: string | null | undefined): string {
+function levelLabel(level: string | null | undefined, t: Translator): string {
   if (!level) return "—";
-  return level === "SECONDARY" ? "Secondary" : level === "INTERMEDIATE" ? "Intermediate" : level;
+  return level === "SECONDARY"
+    ? t("exams.lvlSecondary")
+    : level === "INTERMEDIATE"
+      ? t("exams.lvlIntermediate")
+      : level;
 }
 
-function gradeLabel(grade: number | null | undefined): string {
+function gradeLabel(grade: number | null | undefined, t: Translator): string {
   if (grade == null) return "—";
-  return GRADE_LABELS[grade] ?? `Grade ${grade}`;
+  return GRADE_KEYS[grade] ? t(GRADE_KEYS[grade]) : t("exams.gradeValue", { grade });
 }
 
 type ScorePoint = {
@@ -68,7 +76,7 @@ type ScorePoint = {
 };
 
 type Trend =
-  | { label: "Improving" | "Stable" | "Going down"; variant: "success" | "warning" | "destructive"; delta: number }
+  | { labelKey: MessageKey; variant: "success" | "warning" | "destructive"; delta: number }
   | null;
 
 function computeTrend(points: ScorePoint[]): Trend {
@@ -80,9 +88,9 @@ function computeTrend(points: ScorePoint[]): Trend {
   const mean = (rows: ScorePoint[]) =>
     rows.reduce((sum, row) => sum + row.percent, 0) / rows.length;
   const delta = Math.round((mean(recent) - mean(earlier)) * 10) / 10;
-  if (delta >= 5) return { label: "Improving", variant: "success", delta };
-  if (delta <= -5) return { label: "Going down", variant: "destructive", delta };
-  return { label: "Stable", variant: "warning", delta };
+  if (delta >= 5) return { labelKey: "exams.sr.trendImproving", variant: "success", delta };
+  if (delta <= -5) return { labelKey: "exams.sr.trendDown", variant: "destructive", delta };
+  return { labelKey: "exams.sr.trendStable", variant: "warning", delta };
 }
 
 /**
@@ -91,6 +99,7 @@ function computeTrend(points: ScorePoint[]): Trend {
  * results table so regressions are visible at a glance.
  */
 export function StudentResultsClient({ studentId }: { studentId: string }) {
+  const { t } = useI18n();
   const [student, setStudent] = React.useState<ApiStudent | null>(null);
   const [results, setResults] = React.useState<ApiStudentResult[]>([]);
   const [attendance, setAttendance] = React.useState<ApiStudentAttendanceRecord[]>([]);
@@ -109,7 +118,7 @@ export function StudentResultsClient({ studentId }: { studentId: string }) {
       .then(([studentResult, resultsResult, attendanceResult]) => {
         if (cancelled) return;
         if (studentResult.status === "rejected") {
-          setError(academicErrorMessage(studentResult.reason, "Student record could not be loaded."));
+          setError(academicErrorMessage(studentResult.reason, t("exams.sr.errLoad")));
         } else {
           setStudent(studentResult.value);
         }
@@ -122,7 +131,7 @@ export function StudentResultsClient({ studentId }: { studentId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [studentId]);
+  }, [studentId, t]);
 
   const scorePoints = React.useMemo<ScorePoint[]>(() => {
     const points: ScorePoint[] = [];
@@ -196,15 +205,15 @@ export function StudentResultsClient({ studentId }: { studentId: string }) {
         role="alert"
         className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-destructive"
       >
-        <p className="font-medium">Student not found</p>
+        <p className="font-medium">{t("exams.sr.notFound")}</p>
         <p className="mt-1 text-destructive/80">
-          {error || "The student record could not be loaded."}
+          {error || t("exams.sr.errNotFound")}
         </p>
         <Link
           href="/school/admin/exams/results"
           className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium hover:underline"
         >
-          <ArrowLeft size={14} aria-hidden /> Back to results
+          <ArrowLeft size={14} aria-hidden className="rtl:-scale-x-100" /> {t("exams.sr.backToResults")}
         </Link>
       </div>
     );
@@ -219,37 +228,43 @@ export function StudentResultsClient({ studentId }: { studentId: string }) {
           href="/school/admin/exams/results"
           className="-ms-2 mb-1 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft size={14} aria-hidden /> Results
+          <ArrowLeft size={14} aria-hidden className="rtl:-scale-x-100" /> {t("exams.sr.results")}
         </Link>
         <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Examination Center · Performance Report
+          {t("exams.sr.eyebrow")}
         </p>
-        <h1 className="mt-1 text-xl font-semibold tracking-tight">{studentFullName(student)}</h1>
+        <h1 className="mt-1 text-xl font-semibold tracking-tight"><bdi>{studentFullName(student)}</bdi></h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Personal details, marks trend and the complete result history for this student.
+          {t("exams.sr.subtitle")}
         </p>
       </div>
 
       <Card>
         <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4 text-sm">
-          <Badge variant="secondary">{levelLabel(student.educationLevel)}</Badge>
-          <Badge variant="outline">{gradeLabel(student.grade)}</Badge>
+          <Badge variant="secondary">{levelLabel(student.educationLevel, t)}</Badge>
+          <Badge variant="outline">{gradeLabel(student.grade, t)}</Badge>
           <div className="flex items-center gap-2">
             <GraduationCap size={16} className="text-muted-foreground" aria-hidden />
             <span className="font-medium">{currentClassLabel(student)}</span>
           </div>
           <div>
-            <span className="text-muted-foreground">Roll No: </span>
+            <span className="text-muted-foreground">{t("exams.sr.rollLabel")}</span>
             <span className="font-medium">{student.roleNumber}</span>
           </div>
           <div>
-            <span className="text-muted-foreground">Status: </span>
-            <span className="font-medium">{student.status.replaceAll("_", " ").toLowerCase()}</span>
+            <span className="text-muted-foreground">{t("exams.sr.statusLabel")}</span>
+            <span className="font-medium">
+              {student.status === "ACTIVE"
+                ? t("status.active")
+                : student.status === "INACTIVE"
+                  ? t("status.inactive")
+                  : student.status.replaceAll("_", " ").toLowerCase()}
+            </span>
           </div>
           {guardian ? (
             <div className="flex items-center gap-1.5">
               <Phone size={14} className="text-muted-foreground" aria-hidden />
-              <span className="text-muted-foreground">Guardian: </span>
+              <span className="text-muted-foreground">{t("exams.sr.guardianLabel")}</span>
               <span className="font-medium">
                 {[guardian.guardian.firstName, guardian.guardian.lastName].filter(Boolean).join(" ")}
               </span>
@@ -260,36 +275,36 @@ export function StudentResultsClient({ studentId }: { studentId: string }) {
           ) : null}
           {student.admissionDate ? (
             <div className="text-muted-foreground">
-              Admitted {formatAcademicDate(student.admissionDate)}
+              {t("exams.sr.admitted", { date: formatAcademicDate(student.admissionDate) })}
             </div>
           ) : null}
           {trend ? (
             <div className="ms-auto flex items-center gap-1.5">
-              {trend.label === "Improving" ? (
+              {trend.labelKey === "exams.sr.trendImproving" ? (
                 <TrendingUp size={14} aria-hidden />
-              ) : trend.label === "Going down" ? (
+              ) : trend.labelKey === "exams.sr.trendDown" ? (
                 <TrendingDown size={14} aria-hidden />
               ) : (
                 <Minus size={14} aria-hidden />
               )}
               <Badge variant={trend.variant}>
-                {trend.label} · {trend.delta > 0 ? `+${trend.delta}` : trend.delta} pts
+                {t(trend.labelKey)} · {t("exams.sr.pts", { delta: trend.delta > 0 ? `+${trend.delta}` : trend.delta })}
               </Badge>
             </div>
           ) : (
             <Badge variant="outline" className="ms-auto">
-              Not enough history for a trend
+              {t("exams.sr.notEnoughHistory")}
             </Badge>
           )}
         </CardContent>
       </Card>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Average score" value={metrics.average != null ? `${metrics.average}%` : "—"} />
-        <MetricCard label="Highest score" value={metrics.highest != null ? `${metrics.highest}%` : "—"} />
-        <MetricCard label="Lowest score" value={metrics.lowest != null ? `${metrics.lowest}%` : "—"} />
+        <MetricCard label={t("exams.sr.avgScore")} value={metrics.average != null ? `${metrics.average}%` : "—"} />
+        <MetricCard label={t("exams.sr.highestScore")} value={metrics.highest != null ? `${metrics.highest}%` : "—"} />
+        <MetricCard label={t("exams.sr.lowestScore")} value={metrics.lowest != null ? `${metrics.lowest}%` : "—"} />
         <MetricCard
-          label="Attendance rate"
+          label={t("exams.sr.attendanceRate")}
           value={metrics.attendanceRate != null ? `${metrics.attendanceRate}%` : "—"}
         />
       </div>
@@ -297,12 +312,12 @@ export function StudentResultsClient({ studentId }: { studentId: string }) {
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Score progression</CardTitle>
-            <CardDescription>Chronological percentage score across assessments.</CardDescription>
+            <CardTitle className="text-sm">{t("exams.sr.progressionTitle")}</CardTitle>
+            <CardDescription>{t("exams.sr.progressionDesc")}</CardDescription>
           </CardHeader>
           <CardContent>
             {scorePoints.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No marked results yet.</p>
+              <p className="text-sm text-muted-foreground">{t("exams.sr.noMarked")}</p>
             ) : (
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
@@ -318,7 +333,7 @@ export function StudentResultsClient({ studentId }: { studentId: string }) {
                     />
                     <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
                     <Tooltip
-                      formatter={(value) => [`${value}%`, "Score"]}
+                      formatter={(value) => [`${value}%`, t("exams.sr.tooltipScore")]}
                       labelFormatter={(_, payload) => payload?.[0]?.payload?.assessment ?? ""}
                     />
                     <Line
@@ -337,12 +352,12 @@ export function StudentResultsClient({ studentId }: { studentId: string }) {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Subject averages</CardTitle>
-            <CardDescription>Mean percentage per subject across all assessments.</CardDescription>
+            <CardTitle className="text-sm">{t("exams.sr.averagesTitle")}</CardTitle>
+            <CardDescription>{t("exams.sr.averagesDesc")}</CardDescription>
           </CardHeader>
           <CardContent>
             {subjectAverages.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No marked results yet.</p>
+              <p className="text-sm text-muted-foreground">{t("exams.sr.noMarked")}</p>
             ) : (
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
@@ -357,7 +372,7 @@ export function StudentResultsClient({ studentId }: { studentId: string }) {
                       textAnchor="end"
                     />
                     <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
-                    <Tooltip formatter={(value) => [`${value}%`, "Average"]} />
+                    <Tooltip formatter={(value) => [`${value}%`, t("exams.sr.tooltipAverage")]} />
                     <Bar dataKey="average" fill="#22c55e" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -369,27 +384,27 @@ export function StudentResultsClient({ studentId }: { studentId: string }) {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Historical results</CardTitle>
-          <CardDescription>Every recorded result, newest first.</CardDescription>
+          <CardTitle className="text-sm">{t("exams.sr.historyTitle")}</CardTitle>
+          <CardDescription>{t("exams.sr.historyDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
           {results.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No results recorded yet.</p>
+            <p className="text-sm text-muted-foreground">{t("exams.sr.noResults")}</p>
           ) : (
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full text-sm">
                 <thead className="bg-muted/40">
                   <tr className="border-b text-xs uppercase tracking-wider text-muted-foreground">
-                    <th className="py-2 pe-3 ps-3 text-start font-medium">Academic year</th>
-                    <th className="py-2 pe-3 text-start font-medium">Level</th>
-                    <th className="py-2 pe-3 text-start font-medium">Grade</th>
-                    <th className="py-2 pe-3 text-start font-medium">Class</th>
-                    <th className="py-2 pe-3 text-start font-medium">Assessment</th>
-                    <th className="py-2 pe-3 text-start font-medium">Subject</th>
-                    <th className="py-2 pe-3 text-end font-medium">Score / Max</th>
-                    <th className="py-2 pe-3 text-end font-medium">Percent</th>
-                    <th className="py-2 pe-3 text-end font-medium">Grade</th>
-                    <th className="py-2 pe-3 text-start font-medium">Recorded</th>
+                    <th className="py-2 pe-3 ps-3 text-start font-medium">{t("exams.sr.colYear")}</th>
+                    <th className="py-2 pe-3 text-start font-medium">{t("exams.sr.colLevel")}</th>
+                    <th className="py-2 pe-3 text-start font-medium">{t("exams.sr.colGrade")}</th>
+                    <th className="py-2 pe-3 text-start font-medium">{t("exams.sr.colClass")}</th>
+                    <th className="py-2 pe-3 text-start font-medium">{t("exams.sr.colAssessment")}</th>
+                    <th className="py-2 pe-3 text-start font-medium">{t("exams.sr.colSubject")}</th>
+                    <th className="py-2 pe-3 text-end font-medium">{t("exams.sr.colScore")}</th>
+                    <th className="py-2 pe-3 text-end font-medium">{t("exams.sr.colPercent")}</th>
+                    <th className="py-2 pe-3 text-end font-medium">{t("exams.sr.colGrade")}</th>
+                    <th className="py-2 pe-3 text-start font-medium">{t("exams.sr.colRecorded")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -408,10 +423,10 @@ export function StudentResultsClient({ studentId }: { studentId: string }) {
                           {exam?.academicYear?.name ?? "—"}
                         </td>
                         <td className="py-2 pe-3 text-muted-foreground">
-                          {levelLabel(schoolClass?.educationLevel ?? student.educationLevel)}
+                          {levelLabel(schoolClass?.educationLevel ?? student.educationLevel, t)}
                         </td>
                         <td className="py-2 pe-3 text-muted-foreground">
-                          {gradeLabel(schoolClass?.grade ?? student.grade)}
+                          {gradeLabel(schoolClass?.grade ?? student.grade, t)}
                         </td>
                         <td className="py-2 pe-3">
                           {schoolClass?.className ?? "—"}

@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 type Department = {
   id: string;
@@ -33,6 +34,7 @@ type Department = {
 };
 
 export default function DepartmentsPage() {
+  const { t } = useI18n();
   const [departments, setDepartments] = React.useState<Department[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -49,7 +51,7 @@ export default function DepartmentsPage() {
       setDepartments(data);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load departments");
+      setError(err instanceof ApiError ? err.message : t("people.errorLoadDepartments"));
     } finally {
       setLoading(false);
     }
@@ -89,7 +91,7 @@ export default function DepartmentsPage() {
       setDialogOpen(false);
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to save");
+      setError(err instanceof ApiError ? err.message : t("people.errorSave"));
     } finally {
       setSaving(false);
     }
@@ -102,17 +104,17 @@ export default function DepartmentsPage() {
       setDeleteTarget(null);
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to delete");
+      setError(err instanceof ApiError ? err.message : t("people.errorDelete"));
     }
   }
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Departments</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("people.departments.title")}</h1>
         <Button onClick={openCreate}>
-          <Plus size={16} className="mr-2" />
-          Add Department
+          <Plus size={16} data-icon="inline-start" />
+          {t("people.departments.add")}
         </Button>
       </div>
 
@@ -122,34 +124,34 @@ export default function DepartmentsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>All Departments</CardTitle>
+          <CardTitle>{t("people.departments.all")}</CardTitle>
         </CardHeader>
         <CardContent>
           {loading ? (
-            <p className="text-sm text-muted-foreground">Loading...</p>
+            <p className="text-sm text-muted-foreground">{t("people.loading")}</p>
           ) : departments.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No departments yet.</p>
+            <p className="text-sm text-muted-foreground">{t("people.departments.empty")}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b text-left">
-                    <th className="pb-2 pr-4 font-medium">Name</th>
-                    <th className="pb-2 pr-4 font-medium">Teachers</th>
-                    <th className="pb-2 text-right font-medium">Actions</th>
+                  <tr className="border-b text-start">
+                    <th className="pb-2 pe-4 font-medium">{t("people.colName")}</th>
+                    <th className="pb-2 pe-4 font-medium">{t("people.colTeachers")}</th>
+                    <th className="pb-2 text-end font-medium">{t("people.colActions")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {departments.map((dept) => (
                     <tr key={dept.id} className="border-b last:border-0">
-                      <td className="py-3 pr-4 font-medium">{dept.name}</td>
-                      <td className="py-3 pr-4">
+                      <td className="py-3 pe-4 font-medium"><bdi>{dept.name}</bdi></td>
+                      <td className="py-3 pe-4">
                         <Badge variant="secondary">
-                          <Users size={12} className="mr-1" />
-                          {dept._count?.teachers ?? 0}
+                          <Users size={12} className="me-1" />
+                          <bdi dir="ltr">{dept._count?.teachers ?? 0}</bdi>
                         </Badge>
                       </td>
-                      <td className="py-3 text-right">
+                      <td className="py-3 text-end">
                         <Button variant="ghost" size="sm" onClick={() => openEdit(dept)}>
                           <Pencil size={14} />
                         </Button>
@@ -169,25 +171,25 @@ export default function DepartmentsPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editing ? "Edit Department" : "New Department"}</DialogTitle>
+            <DialogTitle>{editing ? t("people.departments.edit") : t("people.departments.new")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="dept-name">Name</Label>
+              <Label htmlFor="dept-name">{t("people.colName")}</Label>
               <Input
                 id="dept-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Mathematics"
+                placeholder={t("people.departments.namePlaceholder")}
               />
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button onClick={() => void save()} disabled={saving || !name.trim()}>
-              {saving ? "Saving..." : "Save"}
+              {saving ? t("people.saving") : t("common.save")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -196,14 +198,14 @@ export default function DepartmentsPage() {
       <AlertDialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Department</AlertDialogTitle>
+            <AlertDialogTitle>{t("people.departments.deleteTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete &quot;{deleteTarget?.name}&quot;? This action cannot be undone.
+              {deleteTarget ? t("people.departments.deleteConfirm", { name: deleteTarget.name }) : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void remove()}>Delete</AlertDialogAction>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void remove()}>{t("common.delete")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

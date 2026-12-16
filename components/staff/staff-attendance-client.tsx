@@ -73,6 +73,10 @@ import type {
 } from "@/lib/api/types";
 import { academicErrorMessage } from "@/lib/format";
 import { useRealtimeEvent } from "@/lib/realtime/socket";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
+
+type Translator = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 const MONTH_YEAR_FORMATTER = new Intl.DateTimeFormat("en-US", {
   month: "long",
@@ -95,12 +99,12 @@ const ROSTER_STATUSES: StaffMemberAttendanceStatusId[] = [
   "LEAVE",
 ];
 
-const STATUS_META: Record<StaffMemberAttendanceStatusId, { label: string; variant: BadgeVariant }> = {
-  PRESENT: { label: "Present", variant: "success" },
-  LATE: { label: "Late", variant: "warning" },
-  ABSENT: { label: "Absent", variant: "destructive" },
-  PERMITTED: { label: "Excused", variant: "info" },
-  LEAVE: { label: "On leave", variant: "info" },
+const STATUS_META: Record<StaffMemberAttendanceStatusId, { labelKey: MessageKey; variant: BadgeVariant }> = {
+  PRESENT: { labelKey: "sa.statusPresent", variant: "success" },
+  LATE: { labelKey: "sa.statusLate", variant: "warning" },
+  ABSENT: { labelKey: "sa.statusAbsent", variant: "destructive" },
+  PERMITTED: { labelKey: "sa.statusExcused", variant: "info" },
+  LEAVE: { labelKey: "sa.statusOnLeave", variant: "info" },
 };
 
 type EntryStatus = StaffMemberAttendanceStatusId | string;
@@ -155,14 +159,11 @@ function dayDateLabel(dayKey: string) {
   return DAY_MONTH_YEAR_FORMATTER.format(new Date(Date.UTC(year, mon - 1, day)));
 }
 
-function statusMeta(status: EntryStatus | null) {
-  if (!status) return { label: "Not marked", variant: "muted" as BadgeVariant };
-  return (
-    STATUS_META[status as StaffMemberAttendanceStatusId] ?? {
-      label: status,
-      variant: "muted" as BadgeVariant,
-    }
-  );
+function statusMeta(status: EntryStatus | null, t: Translator) {
+  if (!status) return { label: t("sa.notMarked"), variant: "muted" as BadgeVariant };
+  const meta = STATUS_META[status as StaffMemberAttendanceStatusId];
+  if (meta) return { label: t(meta.labelKey), variant: meta.variant };
+  return { label: status, variant: "muted" as BadgeVariant };
 }
 
 const PRESENCE_STATUSES = ["PRESENT", "LATE"];
@@ -206,6 +207,7 @@ export function StaffAttendanceClient({
   initialMonth: string;
   initialError: string;
 }) {
+  const { t } = useI18n();
   const [month, setMonth] = React.useState(initialMonth);
   const [teacherEntries, setTeacherEntries] = React.useState(initialTeacherEntries);
   const [memberEntries, setMemberEntries] = React.useState(initialMemberEntries);
@@ -265,9 +267,9 @@ export function StaffAttendanceClient({
         refId: teacher.id,
         name:
           `${teacher.user?.firstName ?? ""} ${teacher.user?.lastName ?? ""}`.trim() ||
-          "Unnamed teacher",
+          t("sa.unnamedTeacher"),
         idNumber: teacher.employeeNumber ?? "-",
-        department: teacher.department?.name ?? "Unassigned",
+        department: teacher.department?.name ?? t("sa.unassigned"),
         status: entry?.status ?? null,
         leftAt: entry?.leftAt ?? null,
         remarks: entry?.remarks ?? null,
@@ -281,9 +283,9 @@ export function StaffAttendanceClient({
         key: `member:${member.id}`,
         kind: "member",
         refId: member.id,
-        name: `${member.firstName ?? ""} ${member.lastName ?? ""}`.trim() || "Unnamed staff",
+        name: `${member.firstName ?? ""} ${member.lastName ?? ""}`.trim() || t("sa.unnamedStaff"),
         idNumber: member.staffNumber ?? "-",
-        department: member.positionTitle ?? member.position ?? "Administration",
+        department: member.positionTitle ?? member.position ?? t("sa.administration"),
         status: entry?.status ?? null,
         leftAt: entry?.leftAt ?? null,
         remarks: entry?.remarks ?? null,
@@ -291,7 +293,7 @@ export function StaffAttendanceClient({
       });
     }
     return rows.sort((a, b) => a.name.localeCompare(b.name));
-  }, [initialTeachers, initialMembers, dayEntriesByRef]);
+  }, [initialTeachers, initialMembers, dayEntriesByRef, t]);
 
   const departmentOptions = React.useMemo(
     () =>
@@ -381,11 +383,11 @@ export function StaffAttendanceClient({
   const monthMin = addMonths(monthOf(localIsoDate()), -12);
   const canGoNext = month < monthOf(localIsoDate());
   const trendConfig = {
-    rate: { label: "Presence rate", color: "#10b981" },
+    rate: { label: t("sa.chartPresenceRate"), color: "#10b981" },
   } satisfies ChartConfig;
 
   const departmentConfig = {
-    rate: { label: "Present", color: "#14b8a6" },
+    rate: { label: t("sa.chartPresent"), color: "#14b8a6" },
   } satisfies ChartConfig;
 
   async function loadMonth(targetMonth: string) {
@@ -408,7 +410,7 @@ export function StaffAttendanceClient({
         setSelectedDay(target === monthOf(localIsoDate()) ? localIsoDate() : `${target}-01`);
       }
     } catch (cause) {
-      setRefreshError(academicErrorMessage(cause, "Unable to load staff attendance"));
+      setRefreshError(academicErrorMessage(cause, t("sa.errorLoad")));
     } finally {
       setRefreshing(false);
     }
@@ -439,7 +441,7 @@ export function StaffAttendanceClient({
       }
       await loadMonth(monthOf(selectedDay));
     } catch (cause) {
-      setRowError(academicErrorMessage(cause, "Unable to record attendance"));
+      setRowError(academicErrorMessage(cause, t("sa.errorRecord")));
     } finally {
       setMutatingKey(null);
     }
@@ -468,7 +470,7 @@ export function StaffAttendanceClient({
       }
       await loadMonth(monthOf(selectedDay));
     } catch (cause) {
-      setRefreshError(academicErrorMessage(cause, "Unable to mark staff present"));
+      setRefreshError(academicErrorMessage(cause, t("sa.errorMarkPresent")));
     } finally {
       setBulkBusy(null);
     }
@@ -477,7 +479,15 @@ export function StaffAttendanceClient({
   function exportCsv() {
     setBulkBusy("export");
     try {
-      const header = ["Name", "ID", "Department", "Status", "Left at", "Remarks", "Date"];
+      const header = [
+        t("sa.csvName"),
+        t("sa.csvId"),
+        t("sa.csvDepartment"),
+        t("sa.csvStatus"),
+        t("sa.csvLeftAt"),
+        t("sa.csvRemarks"),
+        t("sa.csvDate"),
+      ];
       const lines = [header.map(csvCell).join(",")];
       for (const row of filtered) {
         lines.push(
@@ -485,7 +495,7 @@ export function StaffAttendanceClient({
             row.name,
             row.idNumber,
             row.department,
-            row.status ? statusMeta(row.status).label : "Not marked",
+            row.status ? statusMeta(row.status, t).label : t("sa.notMarked"),
             row.leftAt ?? "",
             row.remarks ?? "",
             selectedDay,
@@ -520,7 +530,7 @@ export function StaffAttendanceClient({
       setLeaveOpen(false);
       setLeaveQuery("");
     } catch (cause) {
-      setRowError(academicErrorMessage(cause, "Unable to record leave"));
+      setRowError(academicErrorMessage(cause, t("sa.errorRecordLeave")));
     } finally {
       setSavingLeaveKey(null);
     }
@@ -554,7 +564,7 @@ export function StaffAttendanceClient({
       setHistory(flattened);
     } catch (cause) {
       setHistory([]);
-      setRowError(academicErrorMessage(cause, "Unable to load attendance history"));
+      setRowError(academicErrorMessage(cause, t("sa.errorLoadHistory")));
     } finally {
       setHistoryLoading(false);
     }
@@ -577,13 +587,13 @@ export function StaffAttendanceClient({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            School Admin / People &amp; Operations
+            {t("sa.breadcrumb")}
           </p>
           <h1 className="mt-1 flex items-center gap-2 text-xl font-semibold tracking-tight">
-            <CalendarDays size={20} className="text-primary" aria-hidden /> Staff Attendance
+            <CalendarDays size={20} className="text-primary" aria-hidden /> {t("sa.title")}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Daily presence tracking for teachers and administrative staff.
+            {t("sa.subtitle")}
           </p>
         </div>
         <Button type="button" variant="outline" onClick={() => void refreshMonth()} disabled={refreshing}>
@@ -592,7 +602,7 @@ export function StaffAttendanceClient({
           ) : (
             <RefreshCw size={14} aria-hidden />
           )}
-          {refreshing ? "Refreshing..." : "Refresh"}
+          {refreshing ? t("fin.refreshing") : t("fin.refresh")}
         </Button>
       </div>
 
@@ -603,7 +613,7 @@ export function StaffAttendanceClient({
         >
           <span>{refreshError || initialError}</span>
           <Button type="button" variant="outline" size="sm" onClick={() => void refreshMonth()} disabled={refreshing}>
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       ) : null}
@@ -611,40 +621,47 @@ export function StaffAttendanceClient({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           icon={Users}
-          label="Total active staff"
+          label={t("sa.metricTotal")}
           value={String(roster.length)}
-          caption={`${initialTeachers.filter((t) => t.status === "ACTIVE").length} teachers · ${initialMembers.length} non-teaching`}
+          caption={t("sa.metricTotalCaption", {
+            teachers: initialTeachers.filter((teacher) => teacher.status === "ACTIVE").length,
+            staff: initialMembers.length,
+          })}
         />
         <MetricCard
           icon={UserCheck}
-          label="Present today"
+          label={t("sa.metricPresent")}
           value={String(totals.present)}
           valueClassName="text-success"
-          caption={`${presentPct}% of roster${totals.late > 0 ? ` · ${totals.late} marked late` : ""}`}
-          extra={markedCount < roster.length ? `${roster.length - markedCount} not marked yet` : undefined}
+          caption={
+            totals.late > 0
+              ? t("sa.metricPresentCaptionLate", { pct: presentPct, late: totals.late })
+              : t("sa.metricPresentCaption", { pct: presentPct })
+          }
+          extra={markedCount < roster.length ? t("sa.notMarkedYet", { count: roster.length - markedCount }) : undefined}
         />
         <MetricCard
           icon={UserRoundX}
-          label="Absent today"
+          label={t("sa.metricAbsent")}
           value={String(totals.absent)}
           valueClassName="text-destructive"
-          caption={totals.permitted > 0 ? `${totals.permitted} excused separately` : "Not yet recorded"}
+          caption={totals.permitted > 0 ? t("sa.metricAbsentCaptionExcused", { count: totals.permitted }) : t("sa.notRecordedYet")}
         />
         <MetricCard
           icon={Clock}
-          label="Late & on leave"
+          label={t("sa.metricLateLeave")}
           value={String(totals.late + totals.leave)}
           valueClassName="text-warning"
-          caption={`${totals.late} late · ${totals.leave} on leave · ${totals.permitted} excused`}
+          caption={t("sa.metricLateLeaveCaption", { late: totals.late, leave: totals.leave, permitted: totals.permitted })}
         />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="gap-0 lg:col-span-2">
           <CardHeader className="border-b">
-            <CardTitle>Attendance trend</CardTitle>
+            <CardTitle>{t("sa.trendTitle")}</CardTitle>
             <CardDescription>
-              Daily presence rate for {monthLabel(month)} — present plus late over the roster.
+              {t("sa.trendDesc", { month: monthLabel(month) })}
             </CardDescription>
           </CardHeader>
           <CardContent className="p-4">
@@ -654,8 +671,8 @@ export function StaffAttendanceClient({
               <div className="p-4">
                 <EmptyState
                   icon={CalendarX2}
-                  title="No attendance recorded this month"
-                  description="Mark attendance from the table below to build the trend."
+                  title={t("sa.trendEmptyTitle")}
+                  description={t("sa.trendEmptyDesc")}
                 />
               </div>
             ) : (
@@ -680,7 +697,7 @@ export function StaffAttendanceClient({
                     content={
                       <ChartTooltipContent
                         hideLabel
-                        formatter={(value) => `${Number(value)}% present`}
+                        formatter={(value) => t("sa.tooltipPresent", { value: Number(value) })}
                       />
                     }
                   />
@@ -699,9 +716,9 @@ export function StaffAttendanceClient({
 
         <Card className="gap-0">
           <CardHeader className="border-b">
-            <CardTitle>Department breakdown</CardTitle>
+            <CardTitle>{t("sa.deptTitle")}</CardTitle>
             <CardDescription>
-              Presence rate by department for {dayDateLabel(selectedDay)}.
+              {t("sa.deptDesc", { date: dayDateLabel(selectedDay) })}
             </CardDescription>
           </CardHeader>
           <CardContent className="p-4">
@@ -711,8 +728,8 @@ export function StaffAttendanceClient({
               <div className="p-4">
                 <EmptyState
                   icon={UserRound}
-                  title="Nothing marked today"
-                  description="Department rates appear once attendance is recorded."
+                  title={t("sa.deptEmptyTitle")}
+                  description={t("sa.deptEmptyDesc")}
                 />
               </div>
             ) : (
@@ -740,7 +757,7 @@ export function StaffAttendanceClient({
                   <ChartTooltip
                     content={
                       <ChartTooltipContent
-                        formatter={(value) => `${Number(value)}% present`}
+                        formatter={(value) => t("sa.tooltipPresent", { value: Number(value) })}
                       />
                     }
                   />
@@ -756,9 +773,9 @@ export function StaffAttendanceClient({
         <CardHeader className="gap-3 border-b">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <CardTitle>Daily register — {dayDateLabel(selectedDay)}</CardTitle>
+              <CardTitle>{t("sa.registerTitle", { date: dayDateLabel(selectedDay) })}</CardTitle>
               <CardDescription>
-                {markedCount} of {roster.length} marked. Update any status inline.
+                {t("sa.registerDesc", { marked: markedCount, total: roster.length })}
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -768,9 +785,9 @@ export function StaffAttendanceClient({
                   variant="outline"
                   size="sm"
                   onClick={() => goMonth(-1)}
-                  aria-label="Previous month"
+                  aria-label={t("sa.prevMonth")}
                 >
-                  <ChevronLeft size={14} aria-hidden />
+                  <ChevronLeft size={14} aria-hidden className="rtl:-scale-x-100" />
                 </Button>
                 <span className="min-w-[120px] text-center text-sm font-medium" aria-live="polite">
                   {monthLabel(month)}
@@ -781,9 +798,9 @@ export function StaffAttendanceClient({
                   size="sm"
                   onClick={() => goMonth(1)}
                   disabled={month >= monthOf(localIsoDate())}
-                  aria-label="Next month"
+                  aria-label={t("sa.nextMonth")}
                 >
-                  <ChevronRight size={14} aria-hidden />
+                  <ChevronRight size={14} aria-hidden className="rtl:-scale-x-100" />
                 </Button>
               </div>
               <Button type="button" variant="outline" size="sm" onClick={() => void markAllPresent()} disabled={bulkBusy !== null}>
@@ -792,11 +809,11 @@ export function StaffAttendanceClient({
                 ) : (
                   <UserCheck size={14} aria-hidden />
                 )}
-                Mark all present
+                {t("sa.markAllPresent")}
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={exportCsv} disabled={bulkBusy !== null}>
                 <Download size={14} aria-hidden />
-                Export
+                {t("sa.export")}
               </Button>
               <Button
                 type="button"
@@ -808,12 +825,12 @@ export function StaffAttendanceClient({
                 }}
                 disabled={bulkBusy !== null}
               >
-                Record leave
+                {t("sa.recordLeave")}
               </Button>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Select a day">
+          <div className="flex flex-wrap gap-1" role="group" aria-label={t("sa.selectDay")}>
             {buildDayChips(month).map((chip) => (
               <button
                 key={chip.day}
@@ -836,23 +853,23 @@ export function StaffAttendanceClient({
             <div className="relative">
               <Search
                 size={14}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                 aria-hidden
               />
               <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search name, employee ID, or department"
-                aria-label="Search staff"
+                placeholder={t("sa.searchPlaceholder")}
+                aria-label={t("sa.searchAria")}
                 className="ps-8"
               />
             </div>
             <Select value={department} onValueChange={setDepartment}>
-              <SelectTrigger aria-label="Filter by department" className="h-8">
-                <SelectValue placeholder="All departments" />
+              <SelectTrigger aria-label={t("sa.filterDeptAria")} className="h-8">
+                <SelectValue placeholder={t("sa.allDepartments")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All departments</SelectItem>
+                <SelectItem value="all">{t("sa.allDepartments")}</SelectItem>
                 {departmentOptions.map((option) => (
                   <SelectItem key={option} value={option}>
                     {option}
@@ -861,17 +878,17 @@ export function StaffAttendanceClient({
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger aria-label="Filter by status" className="h-8">
-                <SelectValue placeholder="All statuses" />
+              <SelectTrigger aria-label={t("sa.filterStatusAria")} className="h-8">
+                <SelectValue placeholder={t("sa.allStatuses")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="all">{t("sa.allStatuses")}</SelectItem>
                 {ROSTER_STATUSES.map((status) => (
                   <SelectItem key={status} value={status}>
-                    {STATUS_META[status].label}
+                    {t(STATUS_META[status].labelKey)}
                   </SelectItem>
                 ))}
-                <SelectItem value="unmarked">Not marked</SelectItem>
+                <SelectItem value="unmarked">{t("sa.notMarked")}</SelectItem>
               </SelectContent>
             </Select>
             <Button
@@ -885,7 +902,7 @@ export function StaffAttendanceClient({
               disabled={!filtersActive}
               className="justify-self-start lg:justify-self-auto"
             >
-              Clear filters
+              {t("fin.clearFilters")}
             </Button>
           </div>
         </CardHeader>
@@ -901,18 +918,18 @@ export function StaffAttendanceClient({
             <div className="p-4">
               <EmptyState
                 icon={Users}
-                title="No staff found"
-                description="Add teachers and administrative staff first."
+                title={t("sa.noStaffTitle")}
+                description={t("sa.noStaffDesc")}
               />
             </div>
           ) : filtered.length === 0 ? (
             <div className="p-4">
               <EmptyState
                 icon={Search}
-                title="No staff match these filters"
-                description="Try a different name, department, or status."
+                title={t("sa.noMatchTitle")}
+                description={t("sa.noMatchDesc")}
                 action={{
-                  label: "Clear filters",
+                  label: t("fin.clearFilters"),
                   onClick: () => {
                     setQuery("");
                     setDepartment("all");
@@ -926,49 +943,49 @@ export function StaffAttendanceClient({
               <table className="w-full min-w-[980px] text-sm">
                 <thead className="border-b bg-muted/40">
                   <tr>
-                    <th className="h-10 px-4 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Staff &amp; ID
+                    <th className="h-10 px-4 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("sa.colStaff")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Department
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("sa.colDepartment")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Status
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("sa.colStatus")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Left at
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("sa.colLeftAt")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Update status
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("sa.colUpdateStatus")}
                     </th>
-                    <th className="h-10 px-4 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Actions
+                    <th className="h-10 px-4 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("sa.colActions")}
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {filtered.map((row) => {
-                    const meta = statusMeta(row.status);
+                    const meta = statusMeta(row.status, t);
                     return (
                       <tr
                         key={row.key}
                         className="border-b transition-colors last:border-0 hover:bg-muted/40"
                       >
                         <td className="px-4 py-3 align-middle">
-                          <span className="block font-medium">{row.name}</span>
-                          <span className="mt-0.5 block text-xs text-muted-foreground">{row.idNumber}</span>
+                          <span className="block font-medium"><bdi>{row.name}</bdi></span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground"><bdi dir="ltr">{row.idNumber}</bdi></span>
                         </td>
-                        <td className="px-3 py-3 align-middle text-muted-foreground">{row.department}</td>
+                        <td className="px-3 py-3 align-middle text-muted-foreground"><bdi>{row.department}</bdi></td>
                         <td className="px-3 py-3 align-middle">
                           <Badge variant={meta.variant}>{meta.label}</Badge>
                           {row.remarks ? (
                             <span className="mt-1 block max-w-[200px] truncate text-xs text-muted-foreground" title={row.remarks}>
-                              {row.remarks}
+                              <bdi>{row.remarks}</bdi>
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-3 py-3 align-middle text-muted-foreground" aria-label="Departure time">
-                          {row.leftAt ?? (row.status === "PRESENT" ? "Still in" : "-")}
+                        <td className="px-3 py-3 align-middle text-muted-foreground" aria-label={t("sa.departureAria")}>
+                          {row.leftAt ? <bdi dir="ltr">{row.leftAt}</bdi> : row.status === "PRESENT" ? t("sa.stillIn") : "-"}
                         </td>
                         <td className="px-3 py-3 align-middle">
                           <Select
@@ -976,23 +993,23 @@ export function StaffAttendanceClient({
                             onValueChange={(value) => void markRow(row.key, value as StaffMemberAttendanceStatusId)}
                             disabled={mutatingKey === row.key}
                           >
-                            <SelectTrigger className="h-8 w-[140px]" aria-label={`Update status for ${row.name}`}>
+                            <SelectTrigger className="h-8 w-[140px]" aria-label={t("sa.updateStatusAria", { name: row.name })}>
                               {mutatingKey === row.key ? (
                                 <Loader2 size={13} className="animate-spin" aria-hidden />
                               ) : (
-                                <SelectValue placeholder="Mark..." />
+                                <SelectValue placeholder={t("sa.markPlaceholder")} />
                               )}
                             </SelectTrigger>
                             <SelectContent>
                               {ROSTER_STATUSES.map((status) => (
                                 <SelectItem key={status} value={status}>
-                                  {STATUS_META[status].label}
+                                  {t(STATUS_META[status].labelKey)}
                                 </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
                         </td>
-                        <td className="px-4 py-3 text-right align-middle">
+                        <td className="px-4 py-3 text-end align-middle">
                           <Button
                             type="button"
                             variant="outline"
@@ -1000,7 +1017,7 @@ export function StaffAttendanceClient({
                             onClick={() => void openHistory(row)}
                           >
                             <History size={13} aria-hidden />
-                            History
+                            {t("sa.history")}
                           </Button>
                         </td>
                       </tr>
@@ -1014,11 +1031,10 @@ export function StaffAttendanceClient({
 
         <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t text-xs text-muted-foreground">
           <span>
-            Showing <span className="font-medium text-foreground">{filtered.length}</span> of{" "}
-            <span className="font-medium text-foreground">{roster.length}</span> staff for {monthLabel(month)}
+            {t("sa.footerShowing", { shown: filtered.length, total: roster.length, month: monthLabel(month) })}
           </span>
           <span>
-            One row per person per day · “Mark all present” fills only unmarked rows
+            {t("sa.footerNote")}
           </span>
         </CardFooter>
       </Card>
@@ -1026,16 +1042,16 @@ export function StaffAttendanceClient({
       <Dialog open={leaveOpen} onOpenChange={setLeaveOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Record leave</DialogTitle>
+            <DialogTitle>{t("sa.leaveTitle")}</DialogTitle>
             <DialogDescription>
-              Pick a staff member to mark <strong>on leave</strong> for {dayDateLabel(selectedDay)}.
+              {t("sa.leaveDescPrefix")} <strong>{t("sa.leaveDescStrong")}</strong> {t("sa.leaveDescSuffix", { date: dayDateLabel(selectedDay) })}
             </DialogDescription>
           </DialogHeader>
           <Input
             value={leaveQuery}
             onChange={(event) => setLeaveQuery(event.target.value)}
-            placeholder="Search staff"
-            aria-label="Search staff for leave"
+            placeholder={t("sa.leaveSearchPlaceholder")}
+            aria-label={t("sa.leaveSearchAria")}
           />
           <div className="max-h-[280px] space-y-1 overflow-y-auto">
             {leaveCandidates.map((row) => (
@@ -1044,9 +1060,9 @@ export function StaffAttendanceClient({
                 className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{row.name}</p>
+                  <p className="truncate text-sm font-medium"><bdi>{row.name}</bdi></p>
                   <p className="text-xs text-muted-foreground">
-                    {row.department} · {row.idNumber}
+                    <bdi>{row.department} · {row.idNumber}</bdi>
                   </p>
                 </div>
                 <Button
@@ -1061,17 +1077,17 @@ export function StaffAttendanceClient({
                   ) : (
                     <CalendarX2 size={13} aria-hidden />
                   )}
-                  Mark leave
+                  {t("sa.markLeave")}
                 </Button>
               </div>
             ))}
             {leaveCandidates.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">No staff match.</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">{t("sa.noMatchShort")}</p>
             ) : null}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" size="sm" onClick={() => setLeaveOpen(false)}>
-              Close
+              {t("common.close")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1089,34 +1105,34 @@ export function StaffAttendanceClient({
         <SheetContent className="w-full gap-0 p-0 sm:max-w-lg">
           <SheetHeader className="border-b p-5 pe-12">
             <SheetDescription className="text-xs font-medium uppercase tracking-wider">
-              Attendance history
+              {t("sa.historySheetDesc")}
             </SheetDescription>
-            <SheetTitle className="text-lg">{selectedHistoryRow?.name ?? "Staff"}</SheetTitle>
+            <SheetTitle className="text-lg"><bdi>{selectedHistoryRow?.name ?? t("sa.staffFallback")}</bdi></SheetTitle>
             <p className="text-sm text-muted-foreground">
-              {selectedHistoryRow?.department ?? "-"} · last 3 months.
+              {t("sa.historyRange", { department: selectedHistoryRow?.department ?? "-" })}
             </p>
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
             {historyLoading ? (
               <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
-                <Loader2 size={16} className="me-2 animate-spin" aria-hidden /> Loading history...
+                <Loader2 size={16} className="me-2 animate-spin" aria-hidden /> {t("sa.loadingHistory")}
               </div>
             ) : history && history.length > 0 ? (
               <ul className="divide-y rounded-xl border">
                 {history.map((record) => {
-                  const meta = statusMeta(record.status);
+                  const meta = statusMeta(record.status, t);
                   return (
                     <li key={record.date} className="flex items-center justify-between gap-2 p-3">
                       <div>
-                        <p className="text-sm font-medium">{record.date}</p>
+                        <p className="text-sm font-medium"><bdi dir="ltr">{record.date}</bdi></p>
                         {record.remarks ? (
                           <p className="text-xs text-muted-foreground" title={record.remarks}>
-                            {record.remarks}
+                            <bdi>{record.remarks}</bdi>
                           </p>
                         ) : null}
                       </div>
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        {record.leftAt ? <span>Left {record.leftAt}</span> : null}
+                        {record.leftAt ? <span>{t("sa.leftAt", { time: record.leftAt })}</span> : null}
                         <Badge variant={meta.variant}>{meta.label}</Badge>
                       </div>
                     </li>
@@ -1126,8 +1142,8 @@ export function StaffAttendanceClient({
             ) : (
               <EmptyState
                 icon={CalendarX2}
-                title="No attendance recorded"
-                description="This staff member has no records in the last three months."
+                title={t("sa.historyEmptyTitle")}
+                description={t("sa.historyEmptyDesc")}
               />
             )}
           </div>

@@ -45,6 +45,8 @@ import {
 } from "@/lib/api/finance";
 import { listFinancePayouts, type ApiPayout } from "@/lib/api/payroll";
 import { academicErrorMessage } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 const MONTH_YEAR_FORMATTER = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -60,15 +62,19 @@ const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-GB", {
 
 const currencyFormatters = new Map<string, Intl.NumberFormat>();
 
-const CASH_FLOW_CONFIG = {
-  revenue: { label: "Fee revenue", color: "#10b981" },
-  expenses: { label: "Expenses", color: "#f59e0b" },
-  payroll: { label: "Teacher payouts", color: "#0d9488" },
-} satisfies ChartConfig;
+function buildCashFlowConfig(t: (key: MessageKey) => string): ChartConfig {
+  return {
+    revenue: { label: t("dash.cashFlowRevenue"), color: "#10b981" },
+    expenses: { label: t("dash.cashFlowExpenses"), color: "#f59e0b" },
+    payroll: { label: t("dash.cashFlowPayroll"), color: "#0d9488" },
+  };
+}
 
-const COLLECTION_CONFIG = {
-  amount: { label: "Collected", color: "#14b8a6" },
-} satisfies ChartConfig;
+function buildCollectionConfig(t: (key: MessageKey) => string): ChartConfig {
+  return {
+    amount: { label: t("dash.collected"), color: "#14b8a6" },
+  };
+}
 
 const DONUT_PALETTE = [
   "#0f766e",
@@ -83,28 +89,28 @@ const DONUT_PALETTE = [
   "#f59e0b",
 ];
 
-const QUICK_ACTIONS = [
+const QUICK_ACTIONS: { href: string; labelKey: MessageKey; icon: typeof CirclePlus }[] = [
   {
     href: "/school/admin/finance/payments",
-    label: "Record Payment",
+    labelKey: "dash.quickRecordPayment",
     icon: CirclePlus,
   },
   {
     href: "/school/admin/finance/expenses",
-    label: "Approve Expenses",
+    labelKey: "dash.quickApproveExpenses",
     icon: ReceiptText,
   },
   {
     href: "/school/admin/finance/payouts",
-    label: "View Payouts",
+    labelKey: "dash.quickViewPayouts",
     icon: Wallet,
   },
 ];
 
-const ACTIVITY_TYPE_META: Record<string, { label: string; variant: BadgeVariant }> = {
-  collection: { label: "Payment", variant: "success" },
-  expense: { label: "Expense", variant: "warning" },
-  payroll: { label: "Payroll", variant: "info" },
+const ACTIVITY_TYPE_META: Record<string, { labelKey: MessageKey; variant: BadgeVariant }> = {
+  collection: { labelKey: "dash.activityPayment", variant: "success" },
+  expense: { labelKey: "dash.activityExpense", variant: "warning" },
+  payroll: { labelKey: "dash.activityPayroll", variant: "info" },
 };
 
 function formatMoney(value: number, currency: string) {
@@ -211,9 +217,9 @@ function pickPrimaryCurrency(
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "SDG";
 }
 
-function growthBadge(pct: number | null) {
+function growthBadge(pct: number | null, t: (key: MessageKey) => string) {
   if (pct === null) {
-    return <Badge variant="muted">No prior month data</Badge>;
+    return <Badge variant="muted">{t("dash.noPriorMonth")}</Badge>;
   }
   if (pct >= 0) {
     return (
@@ -243,6 +249,7 @@ export function FinanceDashboardClient({
   initialPayouts: ApiPayout[];
   initialError: string;
 }) {
+  const { t } = useI18n();
   const [stats, setStats] = React.useState(initialStats);
   const [payments, setPayments] = React.useState(initialPayments);
   const [expenses, setExpenses] = React.useState(initialExpenses);
@@ -322,36 +329,36 @@ export function FinanceDashboardClient({
         byKind.set(kind, (byKind.get(kind) ?? 0) + payment.amount);
       }
     }
-    for (const [kind, keyLabel] of [
-      ["registration", "Registration"],
-      ["lump_sum", "Full-year lump sum"],
-      ["transport", "Transport"],
+    for (const [kind, labelKey] of [
+      ["registration", "dash.registration"],
+      ["lump_sum", "dash.lumpSum"],
+      ["transport", "dash.transport"],
     ] as const) {
       const amount = byKind.get(kind);
-      if (amount) buckets.push({ label: keyLabel, amount: Math.round(amount * 100) / 100 });
+      if (amount) buckets.push({ label: t(labelKey), amount: Math.round(amount * 100) / 100 });
     }
     const installmentKeys = [...installments.keys()].sort((a, b) => a - b);
     for (const key of installmentKeys) {
       buckets.push({
-        label: `Installment ${key}`,
+        label: t("dash.installment", { no: key }),
         amount: Math.round((installments.get(key) ?? 0) * 100) / 100,
       });
     }
     return buckets;
-  }, [completedPayments]);
+  }, [completedPayments, t]);
 
   const expenseDonutData = React.useMemo(() => {
     const byCategory = new Map<string, number>();
     for (const expense of expenses) {
       const normalized = expense.status?.toLowerCase();
       if (normalized !== "approved" && normalized !== "paid") continue;
-      const name = expense.categoryName || "Uncategorized";
+      const name = expense.categoryName || t("fin.uncategorized");
       byCategory.set(name, (byCategory.get(name) ?? 0) + expense.amount);
     }
     return [...byCategory.entries()]
       .map(([name, amount]) => ({ name, amount: Math.round(amount * 100) / 100 }))
       .sort((a, b) => b.amount - a.amount);
-  }, [expenses]);
+  }, [expenses, t]);
 
   const donutConfig = React.useMemo(() => {
     const config: ChartConfig = {};
@@ -384,10 +391,10 @@ export function FinanceDashboardClient({
         listFinancePayouts().catch(() => null),
       ]);
       const failures: string[] = [];
-      if (!nextStats) failures.push("dashboard stats");
-      if (!nextPayments) failures.push("payments");
-      if (!nextExpenses) failures.push("expenses");
-      if (!nextPayouts) failures.push("payouts");
+      if (!nextStats) failures.push(t("dash.partStats"));
+      if (!nextPayments) failures.push(t("dash.partPayments"));
+      if (!nextExpenses) failures.push(t("dash.partExpenses"));
+      if (!nextPayouts) failures.push(t("dash.partPayouts"));
 
       clearAll();
       if (nextStats) setStats(nextStats);
@@ -396,13 +403,14 @@ export function FinanceDashboardClient({
       if (nextPayouts) setPayouts(nextPayouts);
 
       if (failures.length > 0) {
-        throw new Error(`Unable to refresh ${failures.join(", ")}`);
+        throw new Error(t("dash.refreshFailures", { list: failures.join("، ") }));
       }
     } catch (cause) {
+      const refreshPrefix = t("dash.refreshFailures", { list: "" }).trim();
       setRefreshError(
-        cause instanceof Error && cause.message.startsWith("Unable to refresh")
+        cause instanceof Error && cause.message.startsWith(refreshPrefix)
           ? cause.message
-          : academicErrorMessage(cause, "Unable to refresh financial dashboard"),
+          : academicErrorMessage(cause, t("dash.refreshFailed")),
       );
     } finally {
       setRefreshing(false);
@@ -416,7 +424,7 @@ export function FinanceDashboardClient({
     >
       <span>{refreshError || initialError}</span>
       <Button type="button" variant="outline" size="sm" onClick={() => void refreshDashboard()} disabled={refreshing}>
-        Retry
+        {t("common.retry")}
       </Button>
     </div>
   ) : null;
@@ -428,22 +436,22 @@ export function FinanceDashboardClient({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            School Admin / Financial Affairs
+            {t("fin.breadcrumb")}
           </p>
           <h1 className="mt-1 flex items-center gap-2 text-xl font-semibold tracking-tight">
-            <Wallet size={20} className="text-primary" aria-hidden /> Financial Dashboard
+            <Wallet size={20} className="text-primary" aria-hidden /> {t("dash.title")}
           </h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <School size={14} aria-hidden />
             <span>
-              {stats?.tenant.name ? `Financial overview for ${stats.tenant.name}` : "Live tenant financial overview"}
+              {stats?.tenant.name ? t("dash.overviewFor", { school: stats.tenant.name }) : t("dash.liveOverview")}
             </span>
             {stats ? (
               <span aria-hidden>·</span>
             ) : null}
             {stats ? (
               <span className="tabular-nums">
-                {stats.totalStudents} active students · {stats.totalTeachers} active teachers
+                {t("dash.activeCounts", { students: stats.totalStudents, teachers: stats.totalTeachers })}
               </span>
             ) : null}
           </p>
@@ -454,7 +462,7 @@ export function FinanceDashboardClient({
           ) : (
             <RefreshCw size={14} aria-hidden />
           )}
-          {refreshing ? "Refreshing..." : "Refresh"}
+          {refreshing ? t("fin.refreshing") : t("fin.refresh")}
         </Button>
       </div>
 
@@ -468,7 +476,7 @@ export function FinanceDashboardClient({
             className={buttonVariants({ variant: "outline" })}
           >
             <action.icon size={14} aria-hidden />
-            {action.label}
+            {t(action.labelKey)}
           </Link>
         ))}
       </div>
@@ -485,13 +493,16 @@ export function FinanceDashboardClient({
         ) : (
           <>
             <MetricCard
-              label="Total fee revenue collected"
+              label={t("dash.metricRevenue")}
               value={formatMoney(stats?.totalCollected ?? 0, currency)}
-              badge={growthBadge(monthGrowth.pct)}
-              caption={`This month ${formatMoney(monthGrowth.current, currency)} · Last month ${formatMoney(monthGrowth.prior, currency)}`}
+              badge={growthBadge(monthGrowth.pct, t)}
+              caption={t("dash.metricRevenueCaption", {
+                current: formatMoney(monthGrowth.current, currency),
+                prior: formatMoney(monthGrowth.prior, currency),
+              })}
             />
             <MetricCard
-              label="Outstanding fee balance"
+              label={t("dash.metricOutstanding")}
               value={
                 stats?.outstandingFeeBalance != null
                   ? formatMoney(stats.outstandingFeeBalance, currency)
@@ -499,22 +510,33 @@ export function FinanceDashboardClient({
               }
               caption={
                 stats?.outstandingFeeBalance != null
-                  ? `${stats.totalStudents} active student accounts`
-                  : "Unavailable right now"
+                  ? t("dash.metricOutstandingCaption", { count: stats.totalStudents })
+                  : t("dash.unavailable")
               }
             />
             <MetricCard
-              label="Operational expenses"
+              label={t("dash.metricExpenses")}
               value={formatMoney(stats?.expenses ?? 0, currency)}
-              caption={stats ? `Teacher payroll ${formatMoney(stats.payroll, currency)}` : "Approved and paid expenses"}
+              caption={
+                stats
+                  ? t("dash.metricExpensesCaption", { payroll: formatMoney(stats.payroll, currency) })
+                  : t("dash.metricExpensesCaptionFallback")
+              }
             />
             <MetricCard
-              label="Net operating balance"
+              label={t("dash.metricNet")}
               value={formatMoney(stats?.netCashFlow ?? 0, currency)}
               valueClassName={
                 (stats?.netCashFlow ?? 0) >= 0 ? "text-success" : "text-destructive"
               }
-              caption={stats ? `Revenue ${formatMoney(stats.totalCollected, currency)} − outflows ${formatMoney(stats.outflows, currency)}` : "Revenue minus expenses and payroll"}
+              caption={
+                stats
+                  ? t("dash.metricNetCaption", {
+                      revenue: formatMoney(stats.totalCollected, currency),
+                      outflows: formatMoney(stats.outflows, currency),
+                    })
+                  : t("dash.metricNetCaptionFallback")
+              }
             />
           </>
         )}
@@ -523,16 +545,16 @@ export function FinanceDashboardClient({
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="gap-0 lg:col-span-2">
           <CardHeader className="border-b">
-            <CardTitle>Cash flow trend</CardTitle>
+            <CardTitle>{t("dash.cashFlowTitle")}</CardTitle>
             <CardDescription>
-              Monthly fee revenue against expenses and teacher payouts over the last 6 months.
+              {t("dash.cashFlowDesc")}
             </CardDescription>
           </CardHeader>
           <CardContent className="p-4">
             {showSkeletons && payments.length === 0 ? (
               <Skeleton className="h-[300px] w-full" />
             ) : (
-              <ChartContainer config={CASH_FLOW_CONFIG} className="h-[300px] w-full">
+              <ChartContainer config={buildCashFlowConfig(t)} className="h-[300px] w-full">
                 <AreaChart data={flowData} margin={{ left: 4, right: 8, top: 12 }}>
                   <defs>
                     <linearGradient id="fillRevenue" x1="0" y1="0" x2="0" y2="1">
@@ -600,8 +622,8 @@ export function FinanceDashboardClient({
 
         <Card className="gap-0">
           <CardHeader className="border-b">
-            <CardTitle>Expense mix</CardTitle>
-            <CardDescription>Spending distribution across categories.</CardDescription>
+            <CardTitle>{t("dash.expenseMixTitle")}</CardTitle>
+            <CardDescription>{t("dash.expenseMixDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="p-4">
             {showSkeletons && expenses.length === 0 ? (
@@ -610,8 +632,8 @@ export function FinanceDashboardClient({
               <div className="p-4">
                 <EmptyState
                   icon={ReceiptText}
-                  title="No approved expenses yet"
-                  description="Category distribution appears once expenses are approved or paid."
+                  title={t("dash.noApprovedExpenses")}
+                  description={t("dash.noApprovedDesc")}
                 />
               </div>
             ) : (
@@ -656,7 +678,7 @@ export function FinanceDashboardClient({
                     </Badge>
                   ))}
                   {expenseDonutData.length > 4 ? (
-                    <Badge variant="muted">+{expenseDonutData.length - 4} more</Badge>
+                    <Badge variant="muted">{t("dash.more", { count: expenseDonutData.length - 4 })}</Badge>
                   ) : null}
                 </div>
               </>
@@ -668,9 +690,9 @@ export function FinanceDashboardClient({
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="gap-0">
           <CardHeader className="border-b">
-            <CardTitle>Fee collection breakdown</CardTitle>
+            <CardTitle>{t("dash.collectionTitle")}</CardTitle>
             <CardDescription>
-              Where completed collections landed: registration, lump sums, and installments.
+              {t("dash.collectionDesc")}
             </CardDescription>
           </CardHeader>
           <CardContent className="p-4">
@@ -680,12 +702,12 @@ export function FinanceDashboardClient({
               <div className="p-4">
                 <EmptyState
                   icon={ReceiptText}
-                  title="No completed collections yet"
-                  description="Cumulative student payments will appear here once recorded."
+                  title={t("dash.collectionEmpty")}
+                  description={t("dash.collectionEmptyDesc")}
                 />
               </div>
             ) : (
-              <ChartContainer config={COLLECTION_CONFIG} className="h-[280px] w-full">
+              <ChartContainer config={buildCollectionConfig(t)} className="h-[280px] w-full">
                 <BarChart data={collectionData} margin={{ left: 4, right: 8, top: 12 }}>
                   <CartesianGrid vertical={false} strokeDasharray="3 3" />
                   <XAxis
@@ -724,9 +746,9 @@ export function FinanceDashboardClient({
           <CardHeader className="border-b">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <CardTitle>Recent ledger activity</CardTitle>
+                <CardTitle>{t("dash.recentActivity")}</CardTitle>
                 <CardDescription>
-                  Latest payments, expenses, and payroll across the tenant.
+                  {t("dash.recentActivityDesc")}
                 </CardDescription>
               </div>
               <Badge variant="muted" className="tabular-nums">
@@ -746,8 +768,8 @@ export function FinanceDashboardClient({
               <div className="p-4">
                 <EmptyState
                   icon={CircleCheck}
-                  title="No recent activity"
-                  description="Financial events will stream in here as they happen."
+                  title={t("dash.noActivity")}
+                  description={t("dash.noActivityDesc")}
                 />
               </div>
             ) : (
@@ -755,17 +777,17 @@ export function FinanceDashboardClient({
                 <table className="w-full min-w-[560px] text-sm">
                   <thead className="border-b bg-muted/40">
                     <tr>
-                      <th className="h-10 px-4 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Type
+                      <th className="h-10 px-4 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        {t("dash.colType")}
                       </th>
-                      <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Details
+                      <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        {t("dash.colDetails")}
                       </th>
-                      <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Date
+                      <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        {t("dash.colDate")}
                       </th>
-                      <th className="h-10 px-4 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Amount
+                      <th className="h-10 px-4 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        {t("dash.colAmount")}
                       </th>
                     </tr>
                   </thead>
@@ -783,7 +805,7 @@ export function FinanceDashboardClient({
             )}
           </CardContent>
           <CardFooter className="border-t text-xs text-muted-foreground">
-            Newest events first
+            {t("dash.newestEvents")}
           </CardFooter>
         </Card>
       </div>
@@ -823,10 +845,11 @@ function MetricCard({
 }
 
 function ActivityRow({ entry, currency }: { entry: FinanceDashboardActivity; currency: string }) {
-  const meta = ACTIVITY_TYPE_META[entry.type?.toLowerCase()] ?? {
-    label: entry.type || "Event",
-    variant: "muted" as BadgeVariant,
-  };
+  const { t } = useI18n();
+  const typeMeta = ACTIVITY_TYPE_META[entry.type?.toLowerCase()];
+  const meta = typeMeta
+    ? { label: t(typeMeta.labelKey), variant: typeMeta.variant }
+    : { label: entry.type || t("dash.activityEvent"), variant: "muted" as BadgeVariant };
   const amount = entry.amount;
   const positive = amount >= 0;
 
@@ -840,19 +863,21 @@ function ActivityRow({ entry, currency }: { entry: FinanceDashboardActivity; cur
           {entry.title || "-"}
         </span>
         <span className="block truncate text-xs text-muted-foreground" title={entry.method}>
-          {entry.method && entry.method !== "-" ? `Method: ${entry.method}` : "-"}
+          {entry.method && entry.method !== "-" ? t("dash.method", { method: entry.method }) : "-"}
         </span>
       </td>
       <td className="px-3 py-2.5 align-middle whitespace-nowrap text-muted-foreground">
         {formatDateTime(entry.at)}
       </td>
       <td
-        className={`px-4 py-2.5 text-right align-middle font-semibold tabular-nums ${
+        className={`px-4 py-2.5 text-end align-middle font-semibold tabular-nums ${
           positive ? "text-success" : "text-destructive"
         }`}
       >
-        {positive ? "+" : "-"}
-        {formatMoney(Math.abs(amount), currency)}
+        <bdi dir="ltr">
+          {positive ? "+" : "-"}
+          {formatMoney(Math.abs(amount), currency)}
+        </bdi>
       </td>
     </tr>
   );

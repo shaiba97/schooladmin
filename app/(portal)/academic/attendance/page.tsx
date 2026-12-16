@@ -8,6 +8,9 @@ import { listTeachers } from "@/lib/api/teachers";
 import { listTimetableForYear } from "@/lib/api/timetable";
 import type { ApiSchoolClass, ApiStaffDirectoryMember, ApiStudent, ApiTeacher, ApiTimetableEntry } from "@/lib/api/types";
 import { academicErrorMessage } from "@/lib/format";
+import { cookies } from "next/headers";
+import { LOCALE_COOKIE, isPortalLocale } from "@/lib/i18n/config";
+import { ar, en } from "@/lib/i18n/messages";
 
 const TAB_IDS = ["students", "teachers", "staff"] as const;
 type TabId = (typeof TAB_IDS)[number];
@@ -25,6 +28,9 @@ export default async function Page({
   searchParams: Promise<{ tab?: string | string[]; week?: string | string[]; class?: string | string[] }>;
 }) {
   const query = await searchParams;
+  const cookieLocale = (await cookies()).get(LOCALE_COOKIE)?.value;
+  const dict = isPortalLocale(cookieLocale) && cookieLocale === "ar" ? ar : en;
+
   const first = (value?: string | string[]) => (Array.isArray(value) ? value[0] : value);
   const tabParam = first(query.tab);
   const weekParam = first(query.week);
@@ -51,12 +57,12 @@ export default async function Page({
   const week = weekResult.status === "fulfilled" ? weekResult.value : undefined;
 
   const messages: string[] = [];
-  if (classResult.status === "rejected") messages.push(academicErrorMessage(classResult.reason, "Unable to load classes"));
-  if (studentResult.status === "rejected") messages.push(academicErrorMessage(studentResult.reason, "Unable to load students"));
-  if (teacherResult.status === "rejected") messages.push(academicErrorMessage(teacherResult.reason, "Unable to load teachers"));
-  if (staffResult.status === "rejected") messages.push(academicErrorMessage(staffResult.reason, "Unable to load the staff directory"));
-  if (timetableResult.status === "rejected") messages.push(academicErrorMessage(timetableResult.reason, "Unable to load the timetable"));
-  if (weekResult.status === "rejected") messages.push(academicErrorMessage(weekResult.reason, "Unable to load attendance for this week"));
+  if (classResult.status === "rejected") messages.push(academicErrorMessage(classResult.reason, dict["att.errorClasses"]));
+  if (studentResult.status === "rejected") messages.push(academicErrorMessage(studentResult.reason, dict["att.errorStudents"]));
+  if (teacherResult.status === "rejected") messages.push(academicErrorMessage(teacherResult.reason, dict["att.errorTeachers"]));
+  if (staffResult.status === "rejected") messages.push(academicErrorMessage(staffResult.reason, dict["att.errorStaffDirectory"]));
+  if (timetableResult.status === "rejected") messages.push(academicErrorMessage(timetableResult.reason, dict["att.errorTimetable"]));
+  if (weekResult.status === "rejected") messages.push(academicErrorMessage(weekResult.reason, dict["att.errorWeek"]));
   if (week && week.failures.length > 0) messages.push(`Unable to load ${week.failures.join(", ")} — showing what loaded.`);
 
   return (

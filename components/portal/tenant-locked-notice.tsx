@@ -8,6 +8,7 @@ import {
   type TenantLockNotice,
 } from "@/lib/tenant-lock";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 /**
  * The screen a school sees when the provider has locked it. The backend
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button";
  * sign out of — the user instead retries with a different identifier.
  */
 export function TenantLockedNotice({ onRetry }: { onRetry?: () => void }) {
+  const { t } = useI18n();
   const [notice, setNotice] = React.useState<TenantLockNotice | null>(
     currentTenantLock(),
   );
@@ -63,7 +65,7 @@ export function TenantLockedNotice({ onRetry }: { onRetry?: () => void }) {
             <Lock size={18} aria-hidden />
           </span>
           <h2 id="tenant-locked-title" className="text-base font-semibold">
-            Access suspended
+            {t("lock.title")}
           </h2>
         </div>
 
@@ -71,15 +73,14 @@ export function TenantLockedNotice({ onRetry }: { onRetry?: () => void }) {
 
         <dl className="grid gap-1 border-t pt-3 text-sm">
           <div className="flex items-center justify-between gap-4">
-            <dt className="text-muted-foreground">School</dt>
-            <dd>{notice.schoolName}</dd>
+            <dt className="text-muted-foreground">{t("lock.school")}</dt>
+            <dd><bdi>{notice.schoolName}</bdi></dd>
           </div>
           {notice.lockedAt ? (
             <div className="flex items-center justify-between gap-4">
-              <dt className="text-muted-foreground">Locked on</dt>
-              <dd className="font-mono text-xs">
-                {new Date(notice.lockedAt).toISOString().slice(0, 10)}
-              </dd>
+              <dt className="text-muted-foreground">{t("lock.lockedOn")}</dt>
+              <dd className="font-mono text-xs tabular-nums"><bdi dir="ltr">
+                {new Date(notice.lockedAt).toISOString().slice(0, 10)}</bdi></dd>
             </div>
           ) : null}
         </dl>
@@ -87,11 +88,11 @@ export function TenantLockedNotice({ onRetry }: { onRetry?: () => void }) {
         <div className="flex justify-end gap-2 border-t pt-3">
           {onRetry ? (
             <Button type="button" variant="outline" onClick={onRetry}>
-              Try another account
+              {t("lock.tryAnother")}
             </Button>
           ) : (
             <Button type="button" variant="outline" onClick={() => void signOut()}>
-              Sign out
+              {t("lock.signOut")}
             </Button>
           )}
         </div>

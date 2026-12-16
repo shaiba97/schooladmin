@@ -20,10 +20,14 @@ import { fullName, listTeachers } from "@/lib/api/teachers";
 import type { ApiExam, ApiExamSubject, ApiExamType, ApiTeacher } from "@/lib/api/types";
 import { examStatusVariant } from "./exams-tab";
 import { ExamResultsSection } from "./exam-results-section";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
-export function subjectLabel(subject: ApiExamSubject | null | undefined): string {
+type Translator = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+export function subjectLabel(subject: ApiExamSubject | null | undefined, t?: Translator): string {
   const className = subject?.classSubject?.schoolClass?.className;
-  const name = subject?.classSubject?.subject?.name ?? "Subject";
+  const name = subject?.classSubject?.subject?.name ?? (t ? t("exams.subject") : "Subject");
   return className ? `${name} · ${className}` : name;
 }
 
@@ -51,30 +55,34 @@ function distinctClassIds(exam: ApiExam | null): string[] {
 function conductedBy(
   exam: ApiExam | null,
   teachers: ApiTeacher[],
-): { label: string; kind: "Teacher" | "Academic Affairs"; userId?: string } {
+): { label: string; kind: "TEACHER" | "OFFICE"; userId?: string } {
   const author = exam?.author;
-  if (!author) return { label: "Academic Affairs", kind: "Academic Affairs" };
+  if (!author) return { label: "", kind: "OFFICE" };
   const teacher = teachers.find(
     (entry) => entry.user?.id === author.id || entry.id === author.id,
   );
   const name = [author.firstName, author.lastName].filter(Boolean).join(" ");
   if (teacher) {
-    return { label: name || fullName(teacher), kind: "Teacher", userId: author.id };
+    return { label: name || fullName(teacher), kind: "TEACHER", userId: author.id };
   }
-  return { label: "Academic Affairs", kind: "Academic Affairs" };
+  return { label: "", kind: "OFFICE" };
 }
 
-const GRADE_LABELS: Record<number, string> = {
-  1: "1st Secondary",
-  2: "2nd Secondary",
-  3: "3rd Secondary",
-  6: "6th Intermediate",
-  7: "7th Intermediate",
-  8: "8th Intermediate",
-  9: "9th Intermediate",
+const GRADE_KEYS: Record<number, MessageKey> = {
+  1: "exams.grade1",
+  2: "exams.grade2",
+  3: "exams.grade3",
+  6: "exams.grade6",
+  7: "exams.grade7",
+  8: "exams.grade8",
+  9: "exams.grade9",
 };
 
-function examTarget(exam: ApiExam | null): {
+function gradeText(grade: number, t: Translator): string {
+  return GRADE_KEYS[grade] ? t(GRADE_KEYS[grade]) : t("exams.gradeValue", { grade });
+}
+
+function examTarget(exam: ApiExam | null, t: Translator): {
   level: string;
   grade: string;
   track: string | null;
@@ -85,14 +93,11 @@ function examTarget(exam: ApiExam | null): {
     return {
       level:
         schoolClass.educationLevel === "SECONDARY"
-          ? "Secondary"
+          ? t("exams.lvlSecondary")
           : schoolClass.educationLevel === "INTERMEDIATE"
-            ? "Intermediate"
+            ? t("exams.lvlIntermediate")
             : "—",
-      grade:
-        schoolClass.grade != null
-          ? GRADE_LABELS[schoolClass.grade] ?? `Grade ${schoolClass.grade}`
-          : "—",
+      grade: schoolClass.grade != null ? gradeText(schoolClass.grade, t) : "—",
       track: schoolClass.track ?? null,
     };
   }
@@ -108,6 +113,7 @@ export function ExamDetailClient({
   examTypes: ApiExamType[];
   loadError: string;
 }) {
+  const { t } = useI18n();
   const [teachers, setTeachers] = React.useState<ApiTeacher[]>([]);
 
   React.useEffect(() => {
@@ -139,12 +145,18 @@ export function ExamDetailClient({
     ),
   );
   const scope =
-    classIds.length > 1 ? "Multi-class" : classIds.length === 1 ? "Class-wide" : "Unclassified";
+    classIds.length > 1
+      ? t("exams.detail.scopeMulti")
+      : classIds.length === 1
+        ? t("exams.detail.scopeClass")
+        : t("exams.detail.scopeUnclassified");
   const targetLabel =
-    classNames.length > 1 ? `${classNames[0]} +${classNames.length - 1} more` : classNames[0] ?? "—";
+    classNames.length > 1
+      ? `${classNames[0]} ${t("exams.moreClasses", { count: classNames.length - 1 })}`
+      : classNames[0] ?? "—";
   const rooms = exam?.examRoomAssignments ?? [];
   const conducted = conductedBy(exam, teachers);
-  const target = examTarget(exam);
+  const target = examTarget(exam, t);
   const seatedCount = rooms.reduce((sum, room) => sum + (room.students?.length ?? 0), 0);
 
   return (
@@ -152,20 +164,20 @@ export function ExamDetailClient({
       <div className="space-y-1">
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Link href="/school/admin/exams" className="inline-flex items-center gap-1 hover:text-foreground">
-            <ArrowLeft size={14} aria-hidden /> Examination Center
+            <ArrowLeft size={14} aria-hidden className="rtl:-scale-x-100" /> {t("exams.wizard.back")}
           </Link>
           <span aria-hidden>/</span>
           <span className="font-mono">{examId.slice(0, 8) || "…"}</span>
         </nav>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight">{exam?.name ?? "Exam"}</h1>
+          <h1 className="text-xl font-semibold tracking-tight"><bdi>{exam?.name ?? t("exams.exam")}</bdi></h1>
           {exam?.status ? <Badge variant={examStatusVariant(exam.status)}>{exam.status}</Badge> : null}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
           <Badge variant="outline">{scope}</Badge>
           <span className="font-medium text-foreground/80">{targetLabel}</span>
           {exam?.examTypeId ? (
-            <Badge variant="secondary">{typeById.get(exam.examTypeId) ?? "Exam"}</Badge>
+            <Badge variant="secondary">{typeById.get(exam.examTypeId) ?? t("exams.exam")}</Badge>
           ) : null}
           {exam?.startsOn ? (
             <span className="inline-flex items-center gap-1">
@@ -196,24 +208,24 @@ export function ExamDetailClient({
       ) : exam ? (
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Fact icon={GraduationCap} label="Educational level" value={target.level} />
+            <Fact icon={GraduationCap} label={t("exams.wizard.levelLabel")} value={target.level} />
             <Fact
               icon={GraduationCap}
-              label="Grade"
+              label={t("exams.wizard.gradeLabel")}
               value={target.grade}
-              hint={target.track ? (target.track === "SCIENCE" ? "Science" : "Art") : undefined}
+              hint={target.track ? (target.track === "SCIENCE" ? t("exams.trkScience") : t("exams.trkArt")) : undefined}
             />
             <Fact
               icon={Users}
-              label="Students sat"
+              label={t("exams.detail.studentsSat")}
               value={seatedCount > 0 ? String(seatedCount) : "—"}
-              hint={classIds.length > 0 ? `${classIds.length} class${classIds.length === 1 ? "" : "es"}` : undefined}
+              hint={classIds.length > 0 ? t("exams.classCount", { count: classIds.length }) : undefined}
             />
             <Fact
               icon={ShieldCheck}
-              label="Conducted by"
-              value={conducted.kind}
-              hint={conducted.kind === "Teacher" ? conducted.label : "Examination office"}
+              label={t("exams.detail.conductedBy")}
+              value={conducted.kind === "TEACHER" ? t("exams.detail.teacher") : t("exams.detail.academicAffairs")}
+              hint={conducted.kind === "TEACHER" ? conducted.label : t("exams.detail.examOffice")}
             />
           </div>
 
@@ -256,17 +268,18 @@ function Fact({
 }
 
 function SubjectsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[] }) {
+  const { t } = useI18n();
   const subjects = exam.examSubjects ?? [];
 
   if (subjects.length === 0) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Subjects &amp; teachers</CardTitle>
+          <CardTitle className="text-sm">{t("exams.detail.subjectsTitle")}</CardTitle>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            No subject papers are attached to this exam.
+            {t("exams.detail.subjectsEmpty")}
           </p>
         </CardContent>
       </Card>
@@ -276,7 +289,7 @@ function SubjectsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm">Subjects &amp; teachers</CardTitle>
+        <CardTitle className="text-sm">{t("exams.detail.subjectsTitle")}</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="rounded-lg border divide-y">
@@ -286,22 +299,22 @@ function SubjectsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[
               className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{subjectLabel(subject)}</p>
+                <p className="truncate text-sm font-medium"><bdi>{subjectLabel(subject, t)}</bdi></p>
                 <p className="truncate text-xs text-muted-foreground">
                   <UserRound size={11} className="me-1 inline" aria-hidden />
-                  {teacherLabel(subject, teachers)}
-                  {subject.examDate ? ` · Paper ${formatAcademicDate(subject.examDate)}` : ""}
-                  {subject.gradingScale?.name ? ` · Scale ${subject.gradingScale.name}` : ""}
-                  {subject.sampleObjectKey ? " · Sample attached" : ""}
+                  <bdi>{teacherLabel(subject, teachers)}</bdi>
+                  {subject.examDate ? t("exams.detail.paperMeta", { date: formatAcademicDate(subject.examDate) }) : ""}
+                  {subject.gradingScale?.name ? t("exams.detail.scaleMeta", { name: subject.gradingScale.name }) : ""}
+                  {subject.sampleObjectKey ? t("exams.detail.sampleAttached") : ""}
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <Badge variant="outline">Max {String(subject.maxMarks)}</Badge>
+                <Badge variant="outline">{t("exams.detail.maxBadge", { value: String(subject.maxMarks) })}</Badge>
                 {subject.passingMarks != null ? (
-                  <Badge variant="outline">Pass {String(subject.passingMarks)}</Badge>
+                  <Badge variant="outline">{t("exams.detail.passBadge", { value: String(subject.passingMarks) })}</Badge>
                 ) : null}
                 <Badge variant="secondary">
-                  {subject.results?.length ?? 0} result{(subject.results?.length ?? 0) === 1 ? "" : "s"}
+                  {t("exams.detail.resultCount", { count: subject.results?.length ?? 0 })}
                 </Badge>
               </div>
             </div>
@@ -313,6 +326,7 @@ function SubjectsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[
 }
 
 function InvigilatorsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[] }) {
+  const { t } = useI18n();
   const rows = (exam.examRoomAssignments ?? []).flatMap((room) =>
     (room.invigilators ?? []).map((invigilator) => {
       const teacher =
@@ -321,8 +335,8 @@ function InvigilatorsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeac
         null;
       return {
         id: invigilator.id,
-        name: teacher ? fullName(teacher) : "Invigilator",
-        room: room.hall?.name ?? "Room",
+        name: teacher ? fullName(teacher) : t("exams.detail.invigilator"),
+        room: room.hall?.name ?? t("exams.detail.room"),
         employeeNumber: teacher?.employeeNumber ?? null,
       };
     }),
@@ -332,16 +346,16 @@ function InvigilatorsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeac
     <Card>
       <CardHeader className="pb-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-sm">Invigilators</CardTitle>
+          <CardTitle className="text-sm">{t("exams.detail.invigilatorsTitle")}</CardTitle>
           <p className="text-xs text-muted-foreground">
-            {rows.length} assignment{rows.length === 1 ? "" : "s"}
+            {t("exams.detail.assignmentCount", { count: rows.length })}
           </p>
         </div>
       </CardHeader>
       <CardContent>
         {rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No invigilators assigned yet. Assign them from the Room Wizard.
+            {t("exams.detail.invigilatorsEmpty")}
           </p>
         ) : (
           <div className="rounded-lg border divide-y">
@@ -365,6 +379,7 @@ function InvigilatorsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeac
 }
 
 function SeatedStudentsCard({ exam }: { exam: ApiExam }) {
+  const { t } = useI18n();
   const rows: {
     id: string;
     name: string;
@@ -383,7 +398,7 @@ function SeatedStudentsCard({ exam }: { exam: ApiExam }) {
         name:
           [seat.student?.firstName, seat.student?.lastName].filter(Boolean).join(" ") || "—",
         roleNumber: seat.student?.roleNumber ?? "—",
-        room: room.hall?.name ?? "Room",
+        room: room.hall?.name ?? t("exams.detail.room"),
         seat: index + 1,
       });
     }
@@ -400,7 +415,7 @@ function SeatedStudentsCard({ exam }: { exam: ApiExam }) {
         name:
           [result.student?.firstName, result.student?.lastName].filter(Boolean).join(" ") || "—",
         roleNumber: result.student?.roleNumber ?? "—",
-        room: "Not seated",
+        room: t("exams.detail.notSeated"),
         seat: null,
       });
     }
@@ -410,26 +425,26 @@ function SeatedStudentsCard({ exam }: { exam: ApiExam }) {
     <Card>
       <CardHeader className="pb-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-sm">Students who sat the exam</CardTitle>
+          <CardTitle className="text-sm">{t("exams.detail.seatedTitle")}</CardTitle>
           <p className="text-xs text-muted-foreground">
-            {rows.length} candidate{rows.length === 1 ? "" : "s"}
+            {t("exams.detail.candidateCount", { count: rows.length })}
           </p>
         </div>
       </CardHeader>
       <CardContent>
         {rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No candidates seated yet. Assign rooms and seat students from the Room Wizard.
+            {t("exams.detail.seatedEmpty")}
           </p>
         ) : (
           <div className="max-h-96 overflow-auto rounded-lg border">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-muted/60 text-xs uppercase tracking-wider text-muted-foreground">
                 <tr>
-                  <th className="px-3 py-2 text-start font-medium">Student full name</th>
-                  <th className="px-3 py-2 text-start font-medium">Roll No</th>
-                  <th className="px-3 py-2 text-start font-medium">Room</th>
-                  <th className="px-3 py-2 text-end font-medium">Seat</th>
+                  <th className="px-3 py-2 text-start font-medium">{t("exams.colStudent")}</th>
+                  <th className="px-3 py-2 text-start font-medium">{t("exams.colRoll")}</th>
+                  <th className="px-3 py-2 text-start font-medium">{t("exams.colRoom")}</th>
+                  <th className="px-3 py-2 text-end font-medium">{t("exams.colSeat")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -451,6 +466,7 @@ function SeatedStudentsCard({ exam }: { exam: ApiExam }) {
 }
 
 function RoomsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[] }) {
+  const { t } = useI18n();
   const rooms = exam.examRoomAssignments ?? [];
   const studentCount = rooms.reduce((sum, room) => sum + (room.students?.length ?? 0), 0);
 
@@ -458,13 +474,13 @@ function RoomsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[] }
     return (
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">Rooms &amp; seating</CardTitle>
+          <CardTitle className="text-sm">{t("exams.detail.roomsTitle")}</CardTitle>
         </CardHeader>
         <CardContent>
           <EmptyState
             icon={DoorOpen}
-            title="No rooms assigned"
-            description="Assign rooms in the Exam Wizard, or manage seating from the Room Wizard."
+            title={t("exams.detail.noRoomsTitle")}
+            description={t("exams.detail.noRoomsDesc")}
           />
         </CardContent>
       </Card>
@@ -475,10 +491,9 @@ function RoomsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[] }
     <Card>
       <CardHeader className="pb-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-sm">Rooms &amp; seating</CardTitle>
+          <CardTitle className="text-sm">{t("exams.detail.roomsTitle")}</CardTitle>
           <p className="text-xs text-muted-foreground">
-            {rooms.length} room{rooms.length === 1 ? "" : "s"} · {studentCount} candidate
-            {studentCount === 1 ? "" : "s"} seated
+            {t("exams.detail.roomsSummary", { rooms: rooms.length, students: studentCount })}
           </p>
         </div>
       </CardHeader>
@@ -489,14 +504,17 @@ function RoomsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[] }
             <div key={room.id} className="rounded-lg border p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{room.hall?.name ?? "Room"}</p>
+                  <p className="truncate text-sm font-medium"><bdi>{room.hall?.name ?? t("exams.detail.room")}</bdi></p>
                   <p className="text-xs text-muted-foreground">
-                    {room.students?.length ?? 0} seated · capacity {room.hall?.capacity ?? "—"}
+                    {t("exams.detail.roomMeta", {
+                      seated: room.students?.length ?? 0,
+                      capacity: room.hall?.capacity ?? "—",
+                    })}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {invigilators.length === 0 ? (
-                    <Badge variant="warning">No invigilator</Badge>
+                    <Badge variant="warning">{t("exams.detail.noInvigilator")}</Badge>
                   ) : (
                     invigilators.map((invigilator) => {
                       const teacher = invigilator.teacher;
@@ -504,7 +522,7 @@ function RoomsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[] }
                         ? fullName(teacher)
                         : teachers.find((entry) => entry.id === invigilator.teacherId)
                           ? fullName(teachers.find((entry) => entry.id === invigilator.teacherId)!)
-                          : "Invigilator";
+                          : t("exams.detail.invigilator");
                       return (
                         <Badge key={invigilator.id} variant="secondary">
                           <ShieldCheck size={11} className="me-1" aria-hidden />
@@ -518,7 +536,7 @@ function RoomsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[] }
                       href={`/school/admin/exams/rooms/${room.hallId}`}
                       className="text-xs font-medium underline-offset-4 hover:underline"
                     >
-                      Manage seating
+                      {t("exams.detail.manageSeating")}
                     </Link>
                   ) : null}
                 </div>
@@ -528,9 +546,9 @@ function RoomsCard({ exam, teachers }: { exam: ApiExam; teachers: ApiTeacher[] }
                   <table className="w-full text-xs">
                     <thead className="sticky top-0 bg-muted/60 text-muted-foreground">
                       <tr>
-                        <th className="px-2 py-1.5 text-start font-medium">Seat</th>
-                        <th className="px-2 py-1.5 text-start font-medium">Candidate</th>
-                        <th className="px-2 py-1.5 text-start font-medium">Roll No</th>
+                        <th className="px-2 py-1.5 text-start font-medium">{t("exams.colSeat")}</th>
+                        <th className="px-2 py-1.5 text-start font-medium">{t("exams.detail.candidateLabel")}</th>
+                        <th className="px-2 py-1.5 text-start font-medium">{t("exams.colRoll")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y">

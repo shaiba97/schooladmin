@@ -22,17 +22,24 @@ import { useI18n } from "@/lib/i18n/locale-provider";
 import type { ApiExam, ApiExamType, ApiHall } from "@/lib/api/types";
 import type { MessageKey } from "@/lib/i18n/messages";
 
-const GRADE_LABELS: Record<number, string> = {
-  1: "1st Secondary",
-  2: "2nd Secondary",
-  3: "3rd Secondary",
-  6: "6th Intermediate",
-  7: "7th Intermediate",
-  8: "8th Intermediate",
-  9: "9th Intermediate",
+const GRADE_KEYS: Record<number, MessageKey> = {
+  1: "exams.grade1",
+  2: "exams.grade2",
+  3: "exams.grade3",
+  6: "exams.grade6",
+  7: "exams.grade7",
+  8: "exams.grade8",
+  9: "exams.grade9",
 };
 
-const MONTH_YEAR = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
+type Translator = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+function monthYearFormatter(locale: string) {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-u-nu-latn" : "en-GB", {
+    month: "long",
+    year: "numeric",
+  });
+}
 
 interface Tab {
   id: "exams" | "rooms";
@@ -53,15 +60,16 @@ function safeDate(value: string | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function examPeriod(exam: ApiExam): string {
+function examPeriod(exam: ApiExam, t: Translator, locale: string): string {
+  const formatter = monthYearFormatter(locale);
   const start = safeDate(exam.startsOn);
   const end = safeDate(exam.endsOn);
-  if (!start && !end) return "Not scheduled";
-  if (start && !end) return MONTH_YEAR.format(start);
-  if (!start && end) return MONTH_YEAR.format(end);
-  if (!start || !end) return "Not scheduled";
-  const startLabel = MONTH_YEAR.format(start);
-  const endLabel = MONTH_YEAR.format(end);
+  if (!start && !end) return t("exams.examCenter.notScheduled");
+  if (start && !end) return formatter.format(start);
+  if (!start && end) return formatter.format(end);
+  if (!start || !end) return t("exams.examCenter.notScheduled");
+  const startLabel = formatter.format(start);
+  const endLabel = formatter.format(end);
   return startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`;
 }
 
@@ -74,10 +82,10 @@ function examScope(exam: ApiExam): { level: string | null; grade: number | null 
   return { level: null, grade: null };
 }
 
-function levelLabel(level: string | null | undefined): string {
-  if (level === "SECONDARY") return "Secondary";
-  if (level === "INTERMEDIATE") return "Intermediate";
-  return "All levels";
+function levelLabel(level: string | null | undefined, t: Translator): string {
+  if (level === "SECONDARY") return t("exams.lvlSecondary");
+  if (level === "INTERMEDIATE") return t("exams.lvlIntermediate");
+  return t("exams.examCenter.allLevels");
 }
 
 function roomNumberOf(hallName: string): number | null {
@@ -102,7 +110,7 @@ export function ExaminationCenterClient({
   loadError: string;
 }) {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [tab, setTab] = React.useState<TabId>("exams");
   const [query, setQuery] = React.useState("");
 
@@ -175,7 +183,7 @@ export function ExaminationCenterClient({
       <div
         className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1"
         role="tablist"
-        aria-label="Examination Center"
+        aria-label={t("exams.examCenter.header")}
       >
         {TABS.map((entry) => {
           const Icon = entry.icon;
@@ -206,8 +214,7 @@ export function ExaminationCenterClient({
                 <div>
                   <CardTitle className="text-sm">{t("exams.examCenter.examsHeader")}</CardTitle>
                   <CardDescription>
-                    {filtered.length} record{filtered.length === 1 ? "" : "s"} — open a row to view
-                    details, candidates, invigilators and grade results.
+                    {t("exams.examCenter.recordsDesc", { count: filtered.length })}
                   </CardDescription>
                 </div>
                 <div className="relative w-full sm:w-72">
@@ -220,7 +227,7 @@ export function ExaminationCenterClient({
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder={t("exams.examCenter.search")}
-                    aria-label="Search exams or tests"
+                    aria-label={t("exams.examCenter.searchAria")}
                     className="ps-8"
                   />
                 </div>
@@ -245,7 +252,7 @@ export function ExaminationCenterClient({
                         <th className="py-2.5 pe-3 ps-4 text-start font-medium">{t("exams.examCenter.exam")}</th>
                         <th className="py-2.5 pe-3 text-start font-medium">{t("exams.examCenter.date")}</th>
                         <th className="w-12 py-2.5 pe-4 text-end font-medium">
-                          <span className="sr-only">Open</span>
+                          <span className="sr-only">{t("exams.examCenter.open")}</span>
                         </th>
                       </tr>
                     </thead>
@@ -271,25 +278,25 @@ export function ExaminationCenterClient({
                           >
                             <td className="py-3 pe-3 ps-4">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-medium">{exam.name}</span>
+                                <span className="font-medium"><bdi>{exam.name}</bdi></span>
                                 {typeName ? <Badge variant="info">{typeName}</Badge> : null}
                                 {scope.grade != null ? (
                                   <Badge variant="outline">
-                                    {GRADE_LABELS[scope.grade] ?? `Grade ${scope.grade}`}
+                                    {GRADE_KEYS[scope.grade] ? t(GRADE_KEYS[scope.grade]) : t("exams.gradeValue", { grade: scope.grade })}
                                   </Badge>
                                 ) : null}
                                 {scope.level ? (
-                                  <Badge variant="secondary">{levelLabel(scope.level)}</Badge>
+                                  <Badge variant="secondary">{levelLabel(scope.level, t)}</Badge>
                                 ) : null}
                               </div>
                             </td>
                             <td className="py-3 pe-3 whitespace-nowrap text-muted-foreground">
-                              {examPeriod(exam)}
+                              {examPeriod(exam, t, locale)}
                             </td>
                             <td className="py-3 pe-4 text-end">
                               <ChevronRight
                                 size={16}
-                                className="ms-auto text-muted-foreground"
+                                className="ms-auto text-muted-foreground rtl:-scale-x-100"
                                 aria-hidden
                               />
                             </td>
@@ -311,8 +318,10 @@ export function ExaminationCenterClient({
                 <div>
                   <CardTitle className="text-sm">{t("exams.examCenter.roomsHeader")}</CardTitle>
                   <CardDescription>
-                    {halls.length} room{halls.length === 1 ? "" : "s"} ·{" "}
-                    {halls.reduce((sum, hall) => sum + (hall.capacity || 0), 0)} {t("exams.examCenter.totalSeats", { total: halls.reduce((sum, hall) => sum + (hall.capacity || 0), 0) })}
+                    {t("exams.examCenter.roomsCount", {
+                      count: halls.length,
+                      seats: halls.reduce((sum, hall) => sum + (hall.capacity || 0), 0),
+                    })}
                   </CardDescription>
                 </div>
                 <Link
@@ -339,7 +348,7 @@ export function ExaminationCenterClient({
                         <th className="py-2.5 pe-3 text-start font-medium">{t("exams.examCenter.roomNumColumn")}</th>
                         <th className="py-2.5 pe-3 text-start font-medium">{t("exams.examCenter.capacityColumn")}</th>
                         <th className="w-12 py-2.5 pe-4 text-end font-medium">
-                          <span className="sr-only">Manage</span>
+                          <span className="sr-only">{t("exams.examCenter.manage")}</span>
                         </th>
                       </tr>
                     </thead>
@@ -371,7 +380,7 @@ export function ExaminationCenterClient({
                           <td className="py-3 pe-4 text-end">
                             <ChevronRight
                               size={16}
-                              className="ms-auto text-muted-foreground"
+                              className="ms-auto text-muted-foreground rtl:-scale-x-100"
                               aria-hidden
                             />
                           </td>

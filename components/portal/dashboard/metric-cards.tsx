@@ -3,6 +3,7 @@
 import { Banknote, GraduationCap, TrendingDown, TrendingUp, UsersRound, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 type Metric = {
   key: string;
@@ -35,47 +36,48 @@ export function MetricCards({
   collections: { value: string; caption: string; pct: number | null } | null;
   cashFlow: { value: string; caption: string; pct: number | null; negative: boolean } | null;
 }) {
+  const { t } = useI18n();
   const metrics: Metric[] = [
     {
       key: "students",
-      label: "Total active students",
+      label: t("dashboard.metricStudentsLabel"),
       value: students?.value ?? "0",
-      caption: students?.caption ?? "Enrolled headcount across tiers",
+      caption: students?.caption ?? t("dashboard.metricStudentsCaption"),
       icon: GraduationCap,
       accent: ACCENTS.ink,
-      badge: { label: "Live roster", tone: "flat", text: "across all tiers" },
+      badge: { label: t("dashboard.badgeLiveRoster"), tone: "flat", text: t("dashboard.badgeAcrossTiers") },
     },
     {
       key: "staff",
-      label: "Faculty & staff on duty",
+      label: t("dashboard.metricStaffLabel"),
       value: staffOnDuty?.value ?? "0",
-      caption: staffOnDuty?.caption ?? "Active teaching and administrative personnel",
+      caption: staffOnDuty?.caption ?? t("dashboard.metricStaffCaption"),
       icon: UsersRound,
       accent: ACCENTS.ink,
-      badge: { label: "On duty", tone: "flat", text: "today" },
+      badge: { label: t("dashboard.badgeOnDuty"), tone: "flat", text: t("dashboard.badgeToday") },
     },
     {
       key: "collections",
-      label: "Monthly fee collections",
+      label: t("dashboard.metricCollectionsLabel"),
       value: collections?.value ?? "0",
-      caption: collections?.caption ?? "Mada, KNET, and bank transfers vs outstanding",
+      caption: collections?.caption ?? t("dashboard.transactions"),
       icon: Banknote,
       accent: ACCENTS.ink,
-      badge: collectionBadge(collections?.pct ?? null),
+      badge: collectionBadge(collections?.pct ?? null, t),
     },
     {
       key: "cashflow",
-      label: "Operating cash flow",
+      label: t("dashboard.metricCashFlowLabel"),
       value: cashFlow?.value ?? "0",
-      caption: cashFlow?.caption ?? "Revenue − teacher payouts − operational expenses",
+      caption: cashFlow?.caption ?? t("dashboard.metricCashFlowCaption"),
       icon: Wallet,
       accent: ACCENTS.ink,
-      badge: flowBadge(cashFlow?.pct ?? null),
+      badge: flowBadge(cashFlow?.pct ?? null, t),
     },
   ];
 
   return (
-    <div aria-busy={loading} aria-label="Key metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div aria-busy={loading} aria-label={t("dashboard.metricsAria")} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {metrics.map((metric) => {
         const Icon = metric.icon;
         return (
@@ -123,16 +125,16 @@ export function MetricCards({
   );
 }
 
-function collectionBadge(pct: number | null): Metric["badge"] {
-  if (pct === null) return { label: "No prior month", tone: "flat", text: "vs last month" };
-  if (pct >= 0) return { label: `+${pct}% vs last month`, tone: "up", text: "collections rising" };
-  return { label: `${pct}% vs last month`, tone: "down", text: "collections falling" };
+function collectionBadge(pct: number | null, t: (key: never, params?: Record<string, string | number>) => string): Metric["badge"] {
+  if (pct === null) return { label: t("dashboard.badgeNoPriorMonth" as never), tone: "flat", text: t("dashboard.badgeVsLastMonth" as never) };
+  if (pct >= 0) return { label: t("dashboard.badgePctVsLastMonth" as never, { pct: `+${pct}` }), tone: "up", text: t("dashboard.badgeCollectionsRising" as never) };
+  return { label: t("dashboard.badgePctVsLastMonth" as never, { pct }), tone: "down", text: t("dashboard.badgeCollectionsFalling" as never) };
 }
 
-function flowBadge(pct: number | null): Metric["badge"] {
+function flowBadge(pct: number | null, t: (key: never, params?: Record<string, string | number>) => string): Metric["badge"] {
   if (pct === null) return null;
-  if (pct >= 0) return { label: `+${pct}% vs last month`, tone: "up", text: "cash flow rising" };
-  return { label: `${pct}% vs last month`, tone: "down", text: "cash flow falling" };
+  if (pct >= 0) return { label: t("dashboard.badgePctVsLastMonth" as never, { pct: `+${pct}` }), tone: "up", text: t("dashboard.badgeCashFlowRising" as never) };
+  return { label: t("dashboard.badgePctVsLastMonth" as never, { pct }), tone: "down", text: t("dashboard.badgeCashFlowFalling" as never) };
 }
 
 function ChangeBadge({ badge }: { badge: NonNullable<Metric["badge"]> }) {

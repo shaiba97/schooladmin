@@ -13,6 +13,7 @@ import {
   type DaySequence,
   type TimetableDay,
 } from "./timetable-utils";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 /**
  * One Class tab card: the academic-style week grid (lesson sequence with
@@ -33,6 +34,7 @@ export function ClassWeekCard({
   teacherById?: Map<string, ApiTeacher>;
   emptyHint?: string;
 }) {
+  const { t } = useI18n();
   const subjectById = React.useMemo(
     () => new Map(subjects.map((subject) => [subject.id, subject])),
     [subjects],
@@ -75,18 +77,18 @@ export function ClassWeekCard({
         ...(lessonNo === 1 ? leadingBreaks(daySeq?.breaks ?? [], lessons) : []),
         ...breaksAfterLesson(daySeq?.breaks ?? [], lessons, lessonNo - 1),
       ].map((placedBreak) => ({
-        primary: "Break",
+        primary: t("tt.break"),
         secondary: `${placedBreak.cell.startTime}–${placedBreak.cell.endTime}`,
       }));
       return {
         isBreak: false,
-        primary: subject?.name || "Subject",
-        secondary: teacher ? teacherName(teacher) : "Unassigned",
+        primary: subject?.name || t("tt.subject"),
+        secondary: teacher ? teacherName(teacher, t("tt.unassigned")) : t("tt.unassigned"),
         tertiary: `${cell.startTime}–${cell.endTime}`,
         attached: chips.length > 0 ? chips : undefined,
       };
     },
-    [sequence, subjectById, teacherFor],
+    [sequence, subjectById, teacherFor, t],
   );
 
   return (
@@ -104,6 +106,7 @@ export function TeacherWeekCard({
   entries: ApiTimetableEntry[];
   classes?: ApiSchoolClass[];
 }) {
+  const { t } = useI18n();
   const classById = React.useMemo(
     () => (classes ? new Map(classes.map((schoolClass) => [schoolClass.id, schoolClass])) : undefined),
     [classes],
@@ -120,35 +123,35 @@ export function TeacherWeekCard({
   const classLabel = React.useCallback(
     (entry: ApiTimetableEntry) => {
       const resolved = entry.schoolClass ?? (entry.classId ? classById?.get(entry.classId) : undefined);
-      return resolved?.className ?? "Class";
+      return resolved?.className ?? t("tt.classFallback");
     },
-    [classById],
+    [classById, t],
   );
   const cellAt = React.useCallback(
     (day: TimetableDay, slot: number): WeekGridCell | undefined => {
       const entry = byDayPeriod.get(`${day}:${slot}`);
       if (!entry) return undefined;
       if (entry.isBreak) {
-        return { isBreak: true, primary: "Break", secondary: `${entry.startTime}–${entry.endTime}` };
+        return { isBreak: true, primary: t("tt.break"), secondary: `${entry.startTime}–${entry.endTime}` };
       }
       return {
         isBreak: false,
-        primary: entry.subject?.name || "Subject",
+        primary: entry.subject?.name || t("tt.subject"),
         secondary: classLabel(entry),
         tertiary: `${entry.startTime}–${entry.endTime}`,
       };
     },
-    [byDayPeriod, classLabel],
+    [byDayPeriod, classLabel, t],
   );
 
   return (
-    <TimetableWeekGrid title={title} days={days} rows={rows} cellAt={cellAt} emptyHint="No lessons scheduled for this teacher yet." />
+    <TimetableWeekGrid title={title} days={days} rows={rows} cellAt={cellAt} emptyHint={t("tt.emptyTeacherHint")} />
   );
 }
 
 /** Lowercased haystack ("Name employeenum") that both searches match against. */
 export function teacherSearchText(teacher: ApiTeacher | null | undefined): string {
   if (!teacher) return "";
-  const name = teacherName(teacher);
+  const name = teacherName(teacher, "");
   return `${name} ${teacher.employeeNumber ?? ""}`.toLowerCase();
 }

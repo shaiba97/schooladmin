@@ -6,16 +6,20 @@ import { CalendarDays, ChevronLeft, ChevronRight, FileText, X } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import type { ApiSchoolClass, ApiStaffDirectoryMember, ApiStudent, ApiTeacher, ApiTimetableEntry } from "@/lib/api/types";
 import { useRealtimeEvent } from "@/lib/realtime/socket";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
+
+type Translator = (key: MessageKey, params?: Record<string, string | number>) => string;
 import { DayAttendanceBadge, WeekendCell } from "./attendance-badges";
 import { fetchWeekBundle, type AttendanceWeekBundle } from "./week-bundle";
 import { addDays, applySchoolDays, dayHeaderLabel, fromDayKey, todayKey, weekTitle, weekWindow } from "./workdays";
 
 type TabId = "students" | "teachers" | "staff";
 
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: "students", label: "Students" },
-  { id: "teachers", label: "Teachers" },
-  { id: "staff", label: "Staff" },
+const TABS: Array<{ id: TabId; labelKey: MessageKey }> = [
+  { id: "students", labelKey: "att.tabStudents" },
+  { id: "teachers", labelKey: "att.tabTeachers" },
+  { id: "staff", labelKey: "att.tabStaff" },
 ];
 
 type MemberRow = { id: string; name: string; meta: string; className?: string };
@@ -76,13 +80,20 @@ const STATUS_TONES: Record<string, string> = {
   LEAVE: "text-sky-700",
 };
 
-const STATUS_LABELS: Record<string, string> = {
-  PRESENT: "Present",
-  ABSENT: "Absent",
-  LATE: "Late",
-  EXCUSED: "Excused",
-  LEAVE: "On leave",
+const STATUS_LABELS: Record<string, MessageKey> = {
+  PRESENT: "att.statusPresent",
+  ABSENT: "att.statusAbsent",
+  LATE: "att.statusLate",
+  EXCUSED: "att.statusExcused",
+  LEAVE: "att.statusOnLeave",
 };
+
+function failureLabel(token: string, t: Translator) {
+  if (token === "student records") return t("att.failStudents");
+  if (token === "teacher entries") return t("att.failTeachers");
+  if (token === "staff entries") return t("att.failStaff");
+  return token;
+}
 
 /** Per-tab tallies plus the rate formula the spec fixes for each audience. */
 function weekSummary(cells: Map<string, Map<string, string>>, columns: ReturnType<typeof weekWindow>, kind: TabId) {
@@ -111,10 +122,10 @@ function workdayKeys(entries: ApiTimetableEntry[], classId?: string): string[] {
   return scoped.filter((e) => !e.isBreak).map((e) => e.dayOfWeek);
 }
 
-function teacherDisplayName(teacher: ApiTeacher) {
+function teacherDisplayName(teacher: ApiTeacher, t: Translator) {
   return teacher.user
     ? fullName(teacher.user.firstName, null, teacher.user.lastName)
-    : teacher.employeeNumber ?? "(unnamed teacher)";
+    : teacher.employeeNumber ?? t("att.unnamedTeacher");
 }
 
 /** Case-insensitive name/number/word match over visible row fields; the query never leaves the client. */
@@ -126,6 +137,7 @@ function matchesSearch(member: MemberRow, query: string): boolean {
 
 export function AttendanceWorkspaceClient(props: Props) {
   const { initialTab, initialWeek, initialClass, classes, students, teachers, staff, timetableEntries } = props;
+  const { t, locale } = useI18n();
 
   const [tab, setTab] = React.useState<TabId>(initialTab);
   const [weekStart, setWeekStart] = React.useState(initialWeek);
@@ -159,12 +171,16 @@ export function AttendanceWorkspaceClient(props: Props) {
       .then((bundle) => {
         if (cancelled) return;
         setWeek(bundle);
-        setError(bundle.failures.length > 0 ? `Unable to load ${bundle.failures.join(", ")} — showing what loaded.` : "");
+        setError(
+          bundle.failures.length > 0
+            ? t("att.loadFailures", { items: bundle.failures.map((token) => failureLabel(token, t)).join(", ") })
+            : "",
+        );
         setLoading(false);
       })
       .catch(() => {
         if (cancelled) return;
-        setError("Attendance data could not be loaded.");
+        setError(t("att.loadError"));
         setLoading(false);
       });
     return () => {
@@ -224,9 +240,9 @@ export function AttendanceWorkspaceClient(props: Props) {
   const teacherRoster: MemberRow[] = React.useMemo(
     () =>
       teachers
-        .map((t) => ({ id: t.id, name: teacherDisplayName(t), meta: t.employeeNumber ?? "" }))
+        .map((teacher) => ({ id: teacher.id, name: teacherDisplayName(teacher, t), meta: teacher.employeeNumber ?? "" }))
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [teachers],
+    [teachers, t],
   );
 
   const staffRoster: MemberRow[] = React.useMemo(
@@ -268,53 +284,52 @@ export function AttendanceWorkspaceClient(props: Props) {
   }
 
   const headerStatusOrder = tab === "students" ? ["PRESENT", "LATE", "ABSENT", "EXCUSED"] : ["PRESENT", "LEAVE", "ABSENT"];
-  const emptyMessage =
-    search.trim()
-      ? "No members match your search."
-      : tab === "students" && classId
-        ? "No active students enrolled in this class."
-        : "No members to display yet.";
+  const emptyMessage = search.trim()
+    ? t("att.noMatch")
+    : tab === "students" && classId
+      ? t("att.noStudentsInClass")
+      : t("att.noMembers");
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Attendance</h1>
-          <p className="text-sm text-muted-foreground">Week of {weekTitle(columns) || weekStart}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t("att.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("att.weekOf", { range: weekTitle(columns, locale) || weekStart })}</p>
         </div>
         <div className="flex items-center gap-1.5">
-          <Button variant="outline" size="sm" onClick={() => shiftWeekLabel(-7)} aria-label="Previous week">
-            <ChevronLeft size={15} />
+          <Button variant="outline" size="sm" onClick={() => shiftWeekLabel(-7)} aria-label={t("att.prevWeek")}>
+            <ChevronLeft size={15} className="rtl:-scale-x-100" />
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setWeekStart(thisWeekMonday)} aria-label="Jump to the current week" disabled={weekStart === thisWeekMonday}>
-            <CalendarDays size={14} className="mr-1.5" />
-            This week
+          <Button variant="outline" size="sm" onClick={() => setWeekStart(thisWeekMonday)} aria-label={t("att.jumpThisWeek")} disabled={weekStart === thisWeekMonday}>
+            <CalendarDays size={14} className="me-1.5" />
+            {t("att.thisWeek")}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => shiftWeekLabel(7)} aria-label="Next week">
-            <ChevronRight size={15} />
+          <Button variant="outline" size="sm" onClick={() => shiftWeekLabel(7)} aria-label={t("att.nextWeek")}>
+            <ChevronRight size={15} className="rtl:-scale-x-100" />
           </Button>
         </div>
       </div>
 
-      <div role="tablist" aria-label="Attendance audience" className="flex flex-wrap gap-1 rounded-lg border bg-muted/40 p-1">
-        {TABS.map((t) => (
+      <div role="tablist" aria-label={t("att.audience")} className="flex flex-wrap gap-1 rounded-lg border bg-muted/40 p-1">
+        {TABS.map((item) => (
           <button
-            key={t.id}
+            key={item.id}
             type="button"
             role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => selectTab(t.id)}
+            aria-selected={tab === item.id}
+            onClick={() => selectTab(item.id)}
             className={`rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline focus-visible:outline-ring ${
-              tab === t.id ? "bg-card shadow-sm" : "text-muted-foreground hover:text-foreground"
+              tab === item.id ? "bg-card shadow-sm" : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            {t.label}
+            {t(item.labelKey)}
           </button>
         ))}
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <label htmlFor="workspace-search" className="text-muted-foreground">Search</label>
+        <label htmlFor="workspace-search" className="text-muted-foreground">{t("common.search")}</label>
         <div className="relative">
           <input
             ref={searchInputRef}
@@ -325,16 +340,16 @@ export function AttendanceWorkspaceClient(props: Props) {
             onKeyDown={(e) => {
               if (e.key === "Escape") clearSearch();
             }}
-            placeholder="Search by name or number…"
+            placeholder={t("att.searchPlaceholder")}
             aria-controls="attendance-matrix"
-            className="h-9 w-56 rounded-md border border-input bg-transparent pl-2.5 pr-8 text-sm placeholder:text-muted-foreground/60 focus-visible:outline focus-visible:outline-ring"
+            className="h-9 w-56 rounded-md border border-input bg-transparent ps-2.5 pe-8 text-sm placeholder:text-muted-foreground/60 focus-visible:outline focus-visible:outline-ring"
           />
           {search ? (
             <button
               type="button"
               onClick={clearSearch}
-              aria-label="Clear search"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-ring"
+              aria-label={t("att.clearSearch")}
+              className="absolute end-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-ring"
             >
               <X size={14} />
             </button>
@@ -342,26 +357,26 @@ export function AttendanceWorkspaceClient(props: Props) {
         </div>
         {search ? (
           <span aria-live="polite" className="text-xs text-muted-foreground">
-            {filteredRoster.length} of {roster.length} shown
+            {t("att.shownOf", { shown: filteredRoster.length, total: roster.length })}
           </span>
         ) : null}
         {tab === "students" ? (
           <>
-            <label htmlFor="workspace-class" className="text-muted-foreground">Class</label>
+            <label htmlFor="workspace-class" className="text-muted-foreground">{t("att.class")}</label>
             <select
               id="workspace-class"
               value={classId}
               onChange={(e) => setClassId(e.target.value)}
               className="h-9 rounded-md border border-input bg-transparent px-2.5 text-sm focus-visible:outline focus-visible:outline-ring"
             >
-              <option value="">All classes</option>
+              <option value="">{t("att.allClasses")}</option>
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>{c.className}</option>
               ))}
             </select>
           </>
         ) : null}
-        {loading ? <span className="text-xs text-muted-foreground">Updating…</span> : null}
+        {loading ? <span className="text-xs text-muted-foreground">{t("att.updating")}</span> : null}
       </div>
 
       {(error || props.loadError) && !loading ? (
@@ -373,19 +388,19 @@ export function AttendanceWorkspaceClient(props: Props) {
       <div className="flex flex-wrap gap-2">
         {tab === "students" ? (
           <>
-            <SummaryCard label="Present" value={totals.counts.PRESENT} tone={STATUS_TONES.PRESENT} />
-            <SummaryCard label="Late" value={totals.counts.LATE} tone={STATUS_TONES.LATE} />
-            <SummaryCard label="Absent" value={totals.counts.ABSENT} tone={STATUS_TONES.ABSENT} />
-            <SummaryCard label="Excused" value={totals.counts.EXCUSED} tone={STATUS_TONES.EXCUSED} />
+            <SummaryCard label={t("att.statusPresent")} value={totals.counts.PRESENT} tone={STATUS_TONES.PRESENT} />
+            <SummaryCard label={t("att.statusLate")} value={totals.counts.LATE} tone={STATUS_TONES.LATE} />
+            <SummaryCard label={t("att.statusAbsent")} value={totals.counts.ABSENT} tone={STATUS_TONES.ABSENT} />
+            <SummaryCard label={t("att.statusExcused")} value={totals.counts.EXCUSED} tone={STATUS_TONES.EXCUSED} />
           </>
         ) : (
           <>
-            <SummaryCard label="Present" value={totals.counts.PRESENT} tone={STATUS_TONES.PRESENT} />
-            <SummaryCard label="On leave" value={totals.counts.LEAVE} tone={STATUS_TONES.LEAVE} />
-            <SummaryCard label="Absent" value={totals.counts.ABSENT} tone={STATUS_TONES.ABSENT} />
+            <SummaryCard label={t("att.statusPresent")} value={totals.counts.PRESENT} tone={STATUS_TONES.PRESENT} />
+            <SummaryCard label={t("att.statusOnLeave")} value={totals.counts.LEAVE} tone={STATUS_TONES.LEAVE} />
+            <SummaryCard label={t("att.statusAbsent")} value={totals.counts.ABSENT} tone={STATUS_TONES.ABSENT} />
           </>
         )}
-        <SummaryCard label="Rate" value={totals.rate ?? "—"} tone="" />
+        <SummaryCard label={t("att.rate")} value={totals.rate ?? "—"} tone="" />
       </div>
 
       <MatrixTable
@@ -427,6 +442,7 @@ function MatrixTable({
   loading: boolean;
   emptyMessage: string;
 }) {
+  const { t, locale } = useI18n();
   if (roster.length === 0) {
     return (
       <div id="attendance-matrix" className="overflow-hidden rounded-lg border bg-card">
@@ -440,7 +456,7 @@ function MatrixTable({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40">
-              <th scope="col" className="min-w-[15rem] px-4 py-2.5 text-left font-medium text-muted-foreground">Member</th>
+              <th scope="col" className="min-w-[15rem] px-4 py-2.5 text-start font-medium text-muted-foreground">{t("att.member")}</th>
               {perDayCounts.map(({ column, counts }) => (
                 <th
                   key={column.dateKey}
@@ -451,24 +467,24 @@ function MatrixTable({
                   }`}
                 >
                   <div className="text-xs">
-                    {dayHeaderLabel(column)}
-                    {column.isToday ? <span className="ml-1.5 rounded bg-primary/10 px-1 text-[10px] font-semibold">today</span> : null}
+                    {dayHeaderLabel(column, locale)}
+                    {column.isToday ? <span className="ms-1.5 rounded bg-primary/10 px-1 text-[10px] font-semibold">{t("att.today")}</span> : null}
                   </div>
                   <div className="mt-0.5 text-[10px] tabular-nums">
                     {column.isSchoolDay
                       ? headerStatusOrder
                           .filter((status) => counts[status] > 0)
                           .map((status) => (
-                            <span key={status} className={`mr-1.5 ${STATUS_TONES[status]}`}>
-                              {counts[status]} {STATUS_LABELS[status]?.toLowerCase()}
+                            <span key={status} className={`me-1.5 ${STATUS_TONES[status]}`}>
+                              {counts[status]} {STATUS_LABELS[status] ? t(STATUS_LABELS[status]).toLowerCase() : status}
                             </span>
                           ))
                       : <span className="text-muted-foreground/60">—</span>}
                   </div>
                 </th>
               ))}
-              <th scope="col" className="w-16 px-3 py-2.5 text-right font-medium text-muted-foreground">
-                <span className="sr-only">View log</span>
+              <th scope="col" className="w-16 px-3 py-2.5 text-end font-medium text-muted-foreground">
+                <span className="sr-only">{t("att.viewLog")}</span>
               </th>
             </tr>
           </thead>
@@ -481,9 +497,9 @@ function MatrixTable({
                       {initialsOf(member.name)}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate font-medium leading-tight">{member.name}</p>
+                      <p className="truncate font-medium leading-tight"><bdi>{member.name}</bdi></p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {detailType === "student" ? [member.meta, member.className].filter(Boolean).join(" · ") : member.meta || "—"}
+                        {detailType === "student" ? <bdi>{[member.meta, member.className].filter(Boolean).join(" · ")}</bdi> : <bdi dir="ltr">{member.meta || "—"}</bdi>}
                       </p>
                     </div>
                   </div>
@@ -503,11 +519,11 @@ function MatrixTable({
                     </td>
                   );
                 })}
-                <td className="px-3 py-2 text-right">
+                <td className="px-3 py-2 text-end">
                   <Link
                     href={`/academic/attendance/${member.id}?type=${detailType}`}
                     className="inline-flex items-center rounded-md p-1 text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-ring"
-                    aria-label={`Open ${member.name}'s attendance log`}
+                    aria-label={t("att.openLog", { name: member.name })}
                   >
                     <FileText size={14} />
                   </Link>

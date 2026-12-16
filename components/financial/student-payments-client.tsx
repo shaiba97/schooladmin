@@ -53,6 +53,8 @@ import {
   type FinanceStudentLedger,
 } from "@/lib/api/finance";
 import { academicErrorMessage } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cash: "Cash",
@@ -68,16 +70,16 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
   bank_transfer: "Bank Transfer",
 };
 
-const DATE_RANGES = [
-  { value: "all", label: "All dates" },
-  { value: "today", label: "Today" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: "month", label: "This month" },
-  { value: "year", label: "This year" },
-] as const;
+type DateRange = "all" | "today" | "7d" | "30d" | "month" | "year";
 
-type DateRange = (typeof DATE_RANGES)[number]["value"];
+const DATE_RANGES: { value: DateRange; labelKey: MessageKey }[] = [
+  { value: "all", labelKey: "fin.allDates" },
+  { value: "today", labelKey: "fin.today" },
+  { value: "7d", labelKey: "fin.last7" },
+  { value: "30d", labelKey: "fin.last30" },
+  { value: "month", labelKey: "fin.thisMonth" },
+  { value: "year", labelKey: "fin.thisYear" },
+];
 
 const currencyFormatters = new Map<string, Intl.NumberFormat>();
 
@@ -138,34 +140,44 @@ function formatDateTime(value: string | null | undefined) {
   return DATE_TIME_FORMATTER.format(date);
 }
 
-function levelLabel(level: string | null | undefined) {
+type Translator = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+function levelLabel(level: string | null | undefined, t: Translator) {
   if (!level) return "";
   const normalized = level.toUpperCase();
-  if (normalized === "BASIC") return "Basic";
-  if (normalized === "INTERMEDIATE") return "Intermediate";
-  if (normalized === "SECONDARY") return "Secondary";
+  if (normalized === "BASIC") return t("pay.levelBasic");
+  if (normalized === "INTERMEDIATE") return t("pay.levelIntermediate");
+  if (normalized === "SECONDARY") return t("pay.levelSecondary");
   return normalized
     .toLowerCase()
     .replace(/_/g, " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function gradeLabel(grade: number | null | undefined, level: string | null | undefined) {
-  if (grade == null) return levelLabel(level);
-  const ordinal = ORDINALS[grade] ?? `Grade ${grade}`;
-  const levelName = levelLabel(level);
-  return levelName ? `${ordinal} ${levelName}` : ordinal;
+function gradeLabel(
+  grade: number | null | undefined,
+  level: string | null | undefined,
+  t: Translator,
+) {
+  if (grade == null) return levelLabel(level, t);
+  const levelName = levelLabel(level, t);
+  return levelName
+    ? t("pay.gradeWithLevel", { grade, level: levelName })
+    : t("pay.gradeValue", { grade });
 }
 
-function classLabel(payment: ApiFinancePayment) {
+function classLabel(payment: ApiFinancePayment, t: Translator) {
   const className = payment.className?.trim();
   if (className) return className;
-  return gradeLabel(payment.grade, payment.educationLevel) || "Class not assigned";
+  return gradeLabel(payment.grade, payment.educationLevel, t) || t("pay.classNotAssigned");
 }
 
-function methodLabel(method: string) {
+function methodLabel(method: string, t: Translator) {
   const key = (method || "").toLowerCase().replace(/-/g, "_");
-  if (!key) return "Unknown";
+  if (!key) return t("pay.methodUnknown");
+  if (key === "cash") return t("pay.methodCash");
+  if (key === "card") return t("pay.methodCard");
+  if (key === "bank_transfer") return t("pay.methodBankTransfer");
   return (
     PAYMENT_METHOD_LABELS[key] ??
     key.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
@@ -202,27 +214,40 @@ function typeBadgeVariant(label: string): BadgeVariant {
   return "outline";
 }
 
-function paymentStatus(status: string): { label: string; variant: BadgeVariant } {
+function paymentStatus(status: string, t: Translator): { label: string; variant: BadgeVariant } {
   const normalized = (status || "").toUpperCase();
   if (normalized === "COMPLETED" || normalized === "SUCCESS") {
-    return { label: "SUCCESS", variant: "success" };
+    return { label: t("fin.statusSuccess"), variant: "success" };
   }
-  if (normalized === "PENDING") return { label: "PENDING", variant: "warning" };
+  if (normalized === "PENDING") return { label: t("fin.statusPending"), variant: "warning" };
   if (normalized === "REFUNDED" || normalized === "REVERSED") {
-    return { label: "REVERSED", variant: "purple" };
+    return { label: t("fin.statusReversed"), variant: "purple" };
   }
-  if (normalized === "FAILED") return { label: "FAILED", variant: "destructive" };
-  return { label: normalized || "UNKNOWN", variant: "muted" };
+  if (normalized === "FAILED") return { label: t("fin.statusFailed"), variant: "destructive" };
+  return { label: normalized || t("fin.statusUnknown"), variant: "muted" };
 }
 
-function accountStatus(status: string): { label: string; variant: BadgeVariant } {
+function accountStatus(status: string, t: Translator): { label: string; variant: BadgeVariant } {
   const normalized = (status || "").toUpperCase();
-  if (normalized === "FULLY_PAID") return { label: "Fully paid", variant: "success" };
-  if (normalized === "OVERDUE") return { label: "Overdue", variant: "destructive" };
+  if (normalized === "FULLY_PAID") return { label: t("pay.fullyPaid"), variant: "success" };
+  if (normalized === "OVERDUE") return { label: t("pay.overdue"), variant: "destructive" };
   if (normalized === "PARTIALLY_PAID") {
-    return { label: "Partially paid", variant: "warning" };
+    return { label: t("pay.partiallyPaid"), variant: "warning" };
   }
-  return { label: normalized || "No fee plan", variant: "muted" };
+  return { label: normalized || t("pay.noFeePlanStatus"), variant: "muted" };
+}
+
+function translateTypeLabel(label: string, t: Translator) {
+  if (label.startsWith("Registration")) return t("pay.typeRegistration");
+  if (/^Installment\s+(\d+)$/.test(label)) {
+    const no = label.match(/^Installment\s+(\d+)$/)?.[1] ?? "";
+    return t("pay.typeInstallmentNo", { no });
+  }
+  if (label === "Installment") return t("pay.typeInstallment");
+  if (label.startsWith("Transport")) return t("pay.typeTransport");
+  if (label.startsWith("Lump")) return t("pay.typeLumpSum");
+  if (label === "Payment") return t("pay.typePayment");
+  return label;
 }
 
 function dateRangeStart(range: DateRange): Date | null {
@@ -279,18 +304,21 @@ function paymentTypeOptions(payments: ApiFinancePayment[]) {
 }
 
 function PaymentStatusBadge({ status }: { status: string }) {
-  const mapped = paymentStatus(status);
+  const { t } = useI18n();
+  const mapped = paymentStatus(status, t);
   return <Badge variant={mapped.variant}>{mapped.label}</Badge>;
 }
 
 function AccountStatusBadge({ status }: { status: string }) {
-  const mapped = accountStatus(status);
+  const { t } = useI18n();
+  const mapped = accountStatus(status, t);
   return <Badge variant={mapped.variant}>{mapped.label}</Badge>;
 }
 
 function LedgerSkeleton() {
+  const { t } = useI18n();
   return (
-    <div className="space-y-4" aria-label="Loading student financial history">
+    <div className="space-y-4" aria-label={t("pay.loadingAria")}>
       <div className="rounded-xl border p-4">
         <div className="flex items-center gap-3">
           <Skeleton className="size-12 rounded-full" />
@@ -324,6 +352,7 @@ export function StudentPaymentsClient({
   initialPayments: ApiFinancePayment[];
   initialError: string;
 }) {
+  const { t } = useI18n();
   const [payments, setPayments] = React.useState(initialPayments);
   const [loadError, setLoadError] = React.useState(initialError);
   const [refreshing, setRefreshing] = React.useState(false);
@@ -358,8 +387,7 @@ export function StudentPaymentsClient({
         payment.reference ?? "",
         payment.method,
         paymentTypeLabel(payment),
-        paymentStatus(payment.statusLabel).label,
-        formatDateTime(payment.paidAt),
+        payment.statusLabel ?? payment.paymentStatus ?? "",
       ]
         .join(" ")
         .toLowerCase()
@@ -377,7 +405,7 @@ export function StudentPaymentsClient({
       setPayments(next);
       setLoadError("");
     } catch (cause) {
-      setLoadError(academicErrorMessage(cause, "Unable to load student payments"));
+      setLoadError(academicErrorMessage(cause, t("pay.errorLoad")));
     } finally {
       setRefreshing(false);
     }
@@ -405,7 +433,7 @@ export function StudentPaymentsClient({
       setLedger(next);
     } catch (cause) {
       if (ledgerRequest.current !== requestId) return;
-      setLedgerError(academicErrorMessage(cause, "Unable to load this student's payment history"));
+      setLedgerError(academicErrorMessage(cause, t("pay.errorLedger")));
     } finally {
       if (ledgerRequest.current === requestId) setLedgerLoading(false);
     }
@@ -420,7 +448,7 @@ export function StudentPaymentsClient({
         cache: "no-store",
       });
       if (!response.ok) {
-        throw new Error(`Receipt download failed (${response.status})`);
+        throw new Error(t("pay.errorReceiptFailed", { status: response.status }));
       }
       const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
@@ -434,7 +462,7 @@ export function StudentPaymentsClient({
       link.remove();
       URL.revokeObjectURL(objectUrl);
     } catch (cause) {
-      setReceiptError(academicErrorMessage(cause, "Unable to download receipt"));
+      setReceiptError(academicErrorMessage(cause, t("pay.errorReceipt")));
     } finally {
       setDownloadingId(null);
     }
@@ -444,7 +472,7 @@ export function StudentPaymentsClient({
   const guardian = ledger ? primaryGuardian(ledger) : null;
   const history = ledger?.payments ?? [];
   const studentName = profile?.name || selected?.studentName || "Student";
-  const selectedClassName = profile?.className || (selected ? classLabel(selected) : "-");
+  const selectedClassName = profile?.className || (selected ? classLabel(selected, t) : "-");
   const guardianName = guardian?.name || "";
   const guardianPhone = guardian?.phone || profile?.phone || "";
   const guardianRelation = guardian?.relationship || "";
@@ -455,14 +483,13 @@ export function StudentPaymentsClient({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            School Admin / Financial Affairs
+            {t("fin.breadcrumb")}
           </p>
           <h1 className="mt-1 flex items-center gap-2 text-xl font-semibold tracking-tight">
-            <ReceiptText size={20} className="text-primary" aria-hidden /> Student Payments
+            <ReceiptText size={20} className="text-primary" aria-hidden /> {t("pay.title")}
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Every payment transaction, itemized by student, with lifetime account history and
-            downloadable receipts.
+            {t("pay.subtitle")}
           </p>
         </div>
         <Button
@@ -476,7 +503,7 @@ export function StudentPaymentsClient({
           ) : (
             <RefreshCw size={14} aria-hidden />
           )}
-          {refreshing ? "Refreshing..." : "Refresh"}
+          {refreshing ? t("fin.refreshing") : t("fin.refresh")}
         </Button>
       </div>
 
@@ -493,7 +520,7 @@ export function StudentPaymentsClient({
             onClick={() => void refreshPayments()}
             disabled={refreshing}
           >
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       ) : null}
@@ -501,19 +528,19 @@ export function StudentPaymentsClient({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Transactions
+            {t("pay.statTransactions")}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{payments.length}</p>
         </div>
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Visible after filters
+            {t("pay.statVisible")}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{filtered.length}</p>
         </div>
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Installment payments
+            {t("pay.statInstallments")}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">
             {payments.filter((payment) => payment.allocationKind === "installment").length}
@@ -521,7 +548,7 @@ export function StudentPaymentsClient({
         </div>
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Registration payments
+            {t("pay.statRegistration")}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">
             {payments.filter((payment) => payment.allocationKind === "registration").length}
@@ -533,14 +560,13 @@ export function StudentPaymentsClient({
         <CardHeader className="gap-3 border-b">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <CardTitle>All payment transactions</CardTitle>
+              <CardTitle>{t("pay.allTitle")}</CardTitle>
               <CardDescription>
-                One row per transaction. Search by student name, roll number, transaction ID, or
-                payment type.
+                {t("pay.allDesc")}
               </CardDescription>
             </div>
             <Badge variant="muted" className="tabular-nums">
-              {filtered.length} of {payments.length}
+              {t("fin.showingCount", { shown: filtered.length, total: payments.length })}
             </Badge>
           </div>
 
@@ -548,38 +574,38 @@ export function StudentPaymentsClient({
             <div className="relative">
               <Search
                 size={14}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                 aria-hidden
               />
               <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search student, roll no, or transaction ID"
-                aria-label="Search payments"
+                placeholder={t("pay.searchPlaceholder")}
+                aria-label={t("pay.searchAria")}
                 className="ps-8"
               />
             </div>
             <Select value={effectivePaymentType} onValueChange={setPaymentType}>
-              <SelectTrigger aria-label="Filter by payment type" className="h-8">
-                <SelectValue placeholder="All payment types" />
+              <SelectTrigger aria-label={t("pay.filterTypeAria")} className="h-8">
+                <SelectValue placeholder={t("pay.allTypes")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All payment types</SelectItem>
+                <SelectItem value="all">{t("pay.allTypes")}</SelectItem>
                 {typeOptions.map((option) => (
                   <SelectItem key={option} value={option}>
-                    {option}
+                    {translateTypeLabel(option, t)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             <Select value={dateRange} onValueChange={(value) => setDateRange(value as DateRange)}>
-              <SelectTrigger aria-label="Filter by date range" className="h-8">
-                <SelectValue placeholder="All dates" />
+              <SelectTrigger aria-label={t("fin.filterDateAria")} className="h-8">
+                <SelectValue placeholder={t("fin.allDates")} />
               </SelectTrigger>
               <SelectContent>
                 {DATE_RANGES.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
-                    {option.label}
+                    {t(option.labelKey)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -591,7 +617,7 @@ export function StudentPaymentsClient({
               disabled={!filtersActive}
               className="justify-self-start lg:justify-self-auto"
             >
-              Clear filters
+              {t("fin.clearFilters")}
             </Button>
           </div>
         </CardHeader>
@@ -601,17 +627,17 @@ export function StudentPaymentsClient({
             <div className="p-4">
               <EmptyState
                 icon={ReceiptText}
-                title="No payment transactions yet"
-                description="Recorded student payments will appear here as separate, itemized transactions."
+                title={t("pay.emptyTitle")}
+                description={t("pay.emptyDesc")}
               />
             </div>
           ) : filtered.length === 0 ? (
             <div className="p-4">
               <EmptyState
                 icon={Search}
-                title="No payments match these filters"
-                description="Try a different name, roll number, payment type, or date range."
-                action={{ label: "Clear filters", onClick: clearFilters }}
+                title={t("pay.noMatchTitle")}
+                description={t("pay.noMatchDesc")}
+                action={{ label: t("fin.clearFilters"), onClick: clearFilters }}
               />
             </div>
           ) : (
@@ -619,29 +645,29 @@ export function StudentPaymentsClient({
               <table className="w-full min-w-[1080px] caption-bottom text-sm">
                 <thead className="border-b bg-muted/40">
                   <tr>
-                    <th className="h-10 px-4 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Student name &amp; roll no.
+                    <th className="h-10 px-4 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("pay.colStudent")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Transaction ID
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("pay.colTransactionId")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Payment type / description
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("pay.colType")}
                     </th>
-                    <th className="h-10 px-3 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Amount
+                    <th className="h-10 px-3 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("pay.colAmount")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Method
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("pay.colMethod")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Date &amp; time
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("pay.colDateTime")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Status
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("pay.colStatus")}
                     </th>
-                    <th className="h-10 px-4 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Action
+                    <th className="h-10 px-4 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("pay.colAction")}
                     </th>
                   </tr>
                 </thead>
@@ -657,36 +683,36 @@ export function StudentPaymentsClient({
                           <button
                             type="button"
                             onClick={() => void openLedger(payment)}
-                            className="group max-w-[260px] text-left"
+                            className="group max-w-[260px] text-start"
                           >
                             <span className="block truncate font-medium group-hover:text-primary group-hover:underline">
-                              {payment.studentName || "Unknown student"}
+                              {payment.studentName || t("pay.unknownStudent")}
                             </span>
                             <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                               <span className="inline-flex items-center gap-1">
                                 <Hash size={11} aria-hidden />
-                                {payment.roleNumber || "No roll no."}
+                                {payment.roleNumber || t("pay.noRoll")}
                               </span>
                               <span aria-hidden>-</span>
-                              <span className="truncate">{classLabel(payment)}</span>
+                              <span className="truncate">{classLabel(payment, t)}</span>
                             </span>
                           </button>
                         </td>
                         <td className="px-3 py-3 align-middle">
-                          <span className="font-mono text-xs font-medium">
+                          <bdi dir="ltr" className="font-mono text-xs font-medium">
                             {referenceOf(payment)}
-                          </span>
+                          </bdi>
                         </td>
                         <td className="px-3 py-3 align-middle">
-                          <Badge variant={typeBadgeVariant(type)}>{type}</Badge>
+                          <Badge variant={typeBadgeVariant(type)}><bdi>{translateTypeLabel(type, t)}</bdi></Badge>
                           {payment.isFinalPaymentOnInstallment ? (
                             <span className="ms-1.5 text-[11px] text-muted-foreground">
-                              Final on installment
+                              {t("pay.finalOnInstallment")}
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-3 py-3 text-right align-middle font-semibold tabular-nums text-success">
-                          {formatMoney(payment.amount, payment.currencyCode)}
+                        <td className="px-3 py-3 text-end align-middle font-semibold tabular-nums text-success">
+                          <bdi dir="ltr" className="tabular-nums">{formatMoney(payment.amount, payment.currencyCode)}</bdi>
                         </td>
                         <td className="px-3 py-3 align-middle">
                           <span className="inline-flex items-center gap-1.5">
@@ -695,7 +721,7 @@ export function StudentPaymentsClient({
                             ) : (
                               <CreditCard size={14} className="text-muted-foreground" aria-hidden />
                             )}
-                            {methodLabel(payment.method)}
+                            {methodLabel(payment.method, t)}
                           </span>
                         </td>
                         <td
@@ -710,7 +736,7 @@ export function StudentPaymentsClient({
                         <td className="px-3 py-3 align-middle">
                           <PaymentStatusBadge status={payment.paymentStatus || payment.statusLabel} />
                         </td>
-                        <td className="px-4 py-3 text-right align-middle">
+                        <td className="px-4 py-3 text-end align-middle">
                           <Button
                             type="button"
                             variant="outline"
@@ -718,8 +744,8 @@ export function StudentPaymentsClient({
                             onClick={() => void openLedger(payment)}
                           >
                             <UserRound size={13} aria-hidden />
-                            View details &amp; history
-                            <ChevronRight size={13} aria-hidden />
+                            {t("pay.viewDetailsHistory")}
+                            <ChevronRight size={13} aria-hidden className="rtl:-scale-x-100" />
                           </Button>
                         </td>
                       </tr>
@@ -733,10 +759,9 @@ export function StudentPaymentsClient({
 
         <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t text-xs text-muted-foreground">
           <span>
-            Showing <span className="font-medium text-foreground">{filtered.length}</span> of{" "}
-            <span className="font-medium text-foreground">{payments.length}</span> transactions
+            {t("pay.footerShowing", { shown: filtered.length, total: payments.length })}
           </span>
-          <span>Newest payment first</span>
+          <span>{t("pay.newestPayment")}</span>
         </CardFooter>
       </Card>
 
@@ -744,11 +769,11 @@ export function StudentPaymentsClient({
         <SheetContent className="w-full gap-0 p-0 sm:max-w-3xl">
           <SheetHeader className="border-b p-5 pe-12">
             <SheetDescription className="text-xs font-medium uppercase tracking-wider">
-              Student financial record
+              {t("pay.sheetDesc")}
             </SheetDescription>
-            <SheetTitle className="text-lg">{studentName}</SheetTitle>
+            <SheetTitle className="text-lg"><bdi>{studentName}</bdi></SheetTitle>
             <p className="text-sm text-muted-foreground">
-              Personal details, fee plan, and complete lifetime payment history.
+              {t("pay.sheetSubtitle")}
             </p>
           </SheetHeader>
 
@@ -770,7 +795,7 @@ export function StudentPaymentsClient({
                   size="sm"
                   onClick={() => selected && void openLedger(selected)}
                 >
-                  Retry
+                  {t("common.retry")}
                 </Button>
               </div>
             ) : ledger ? (
@@ -782,7 +807,7 @@ export function StudentPaymentsClient({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="truncate text-lg font-semibold">{studentName}</h2>
+                        <h2 className="truncate text-lg font-semibold"><bdi>{studentName}</bdi></h2>
                         <AccountStatusBadge
                           status={
                             ledger.totals.assigned > 0 ? ledger.totals.status : "NO_FEE_PLAN"
@@ -791,33 +816,33 @@ export function StudentPaymentsClient({
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <Badge variant="outline">
-                          <Hash size={11} aria-hidden /> {profile?.roleNumber || "No roll number"}
+                          <Hash size={11} aria-hidden /> <bdi>{profile?.roleNumber || t("pay.noRoll")}</bdi>
                         </Badge>
-                        <Badge variant="muted">{selectedClassName}</Badge>
+                        <Badge variant="muted"><bdi>{selectedClassName}</bdi></Badge>
                       </div>
                     </div>
                   </div>
 
                   <dl className="mt-4 grid grid-cols-2 gap-3 border-t pt-4 text-sm sm:grid-cols-4">
                     <div>
-                      <dt className="text-xs text-muted-foreground">Roll number</dt>
-                      <dd className="mt-0.5 font-medium">{profile?.roleNumber || "-"}</dd>
+                      <dt className="text-xs text-muted-foreground">{t("pay.rollNumber")}</dt>
+                      <dd className="mt-0.5 font-medium"><bdi dir="ltr">{profile?.roleNumber || "-"}</bdi></dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-muted-foreground">Education level</dt>
+                      <dt className="text-xs text-muted-foreground">{t("pay.educationLevel")}</dt>
                       <dd className="mt-0.5 font-medium">
-                        {levelLabel(profile?.educationLevel) || "-"}
+                        {levelLabel(profile?.educationLevel, t) || "-"}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-muted-foreground">Grade</dt>
+                      <dt className="text-xs text-muted-foreground">{t("pay.grade")}</dt>
                       <dd className="mt-0.5 font-medium">
-                        {profile?.grade != null ? `Grade ${profile.grade}` : "-"}
+                        {profile?.grade != null ? t("pay.gradeValue", { grade: profile.grade }) : "-"}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-muted-foreground">Class</dt>
-                      <dd className="mt-0.5 font-medium">{profile?.className || "-"}</dd>
+                      <dt className="text-xs text-muted-foreground">{t("pay.class")}</dt>
+                      <dd className="mt-0.5 font-medium"><bdi>{profile?.className || "-"}</bdi></dd>
                     </div>
                   </dl>
 
@@ -825,9 +850,9 @@ export function StudentPaymentsClient({
                     <div className="flex items-center gap-2">
                       <Phone size={15} className="text-muted-foreground" aria-hidden />
                       <div>
-                        <p className="text-xs text-muted-foreground">Guardian contact</p>
+                        <p className="text-xs text-muted-foreground">{t("pay.guardianContact")}</p>
                         <p className="text-sm font-medium">
-                          {guardianName || "No guardian on file"}
+                          {guardianName || t("pay.noGuardian")}
                           {guardianRelation ? (
                             <span className="font-normal text-muted-foreground">
                               {" "}
@@ -838,10 +863,10 @@ export function StudentPaymentsClient({
                       </div>
                     </div>
                     <div className="text-sm">
-                      <p className="font-medium tabular-nums">{guardianPhone || "-"}</p>
+                      <p className="font-medium tabular-nums"><bdi dir="ltr">{guardianPhone || "-"}</bdi></p>
                       {extraGuardians > 0 ? (
                         <p className="text-xs text-muted-foreground">
-                          +{extraGuardians} more guardian{extraGuardians === 1 ? "" : "s"}
+                          {t("pay.moreGuardians", { count: extraGuardians })}
                         </p>
                       ) : null}
                     </div>
@@ -850,9 +875,9 @@ export function StudentPaymentsClient({
                   <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
                     <GraduationCap size={14} aria-hidden />
                     <span>
-                      Fee plan:{" "}
+                      {t("pay.feePlan")}{" "}
                       <span className="font-medium text-foreground">
-                        {ledger.fee.templateName || "No fee plan assigned"}
+                        {ledger.fee.templateName || t("pay.noFeePlan")}
                       </span>
                     </span>
                   </div>
@@ -862,11 +887,10 @@ export function StudentPaymentsClient({
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b p-4">
                     <div>
                       <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-                        <ReceiptText size={15} aria-hidden /> Lifetime payment history
+                        <ReceiptText size={15} aria-hidden /> {t("pay.lifetimeTitle")}
                       </h3>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        {history.length} transaction{history.length === 1 ? "" : "s"} across all
-                        academic years.
+                        {t("pay.lifetimeCount", { count: history.length })}
                       </p>
                     </div>
                     {receiptError ? (
@@ -880,8 +904,8 @@ export function StudentPaymentsClient({
                     <div className="p-4">
                       <EmptyState
                         icon={Wallet}
-                        title="No payments recorded"
-                        description="This student has no payment transactions in their lifetime history yet."
+                        title={t("pay.noPayments")}
+                        description={t("pay.noPaymentsDesc")}
                       />
                     </div>
                   ) : (
@@ -889,23 +913,23 @@ export function StudentPaymentsClient({
                       <table className="w-full min-w-[680px] caption-bottom text-sm">
                         <thead className="border-b bg-muted/40">
                           <tr>
-                            <th className="h-9 px-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                              Transaction ID
+                            <th className="h-9 px-3 text-start text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                              {t("pay.colTransactionId")}
                             </th>
-                            <th className="h-9 px-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                              Fee type
+                            <th className="h-9 px-3 text-start text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                              {t("pay.colFeeType")}
                             </th>
-                            <th className="h-9 px-3 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                              Amount
+                            <th className="h-9 px-3 text-end text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                              {t("pay.colAmount")}
                             </th>
-                            <th className="h-9 px-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                              Date &amp; time
+                            <th className="h-9 px-3 text-start text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                              {t("pay.colDateTime")}
                             </th>
-                            <th className="h-9 px-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                              Status
+                            <th className="h-9 px-3 text-start text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                              {t("pay.colStatus")}
                             </th>
-                            <th className="h-9 px-3 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                              Receipt
+                            <th className="h-9 px-3 text-end text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                              {t("pay.colReceipt")}
                             </th>
                           </tr>
                         </thead>
@@ -916,15 +940,15 @@ export function StudentPaymentsClient({
                               className="border-b transition-colors last:border-0 hover:bg-muted/40"
                             >
                               <td className="px-3 py-2.5">
-                                <span className="font-mono text-xs font-medium">
+                                <bdi dir="ltr" className="font-mono text-xs font-medium">
                                   {referenceOf(payment)}
-                                </span>
+                                </bdi>
                               </td>
                               <td className="px-3 py-2.5">
-                                <span className="text-sm">{normalizeTarget(payment.target)}</span>
+                                <span className="text-sm"><bdi>{translateTypeLabel(normalizeTarget(payment.target), t)}</bdi></span>
                               </td>
-                              <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-success">
-                                {formatMoney(payment.amount, payment.currencyCode)}
+                              <td className="px-3 py-2.5 text-end font-semibold tabular-nums text-success">
+                                <bdi dir="ltr">{formatMoney(payment.amount, payment.currencyCode)}</bdi>
                               </td>
                               <td className="px-3 py-2.5 text-xs text-muted-foreground">
                                 {formatDateTime(payment.at)}
@@ -932,21 +956,21 @@ export function StudentPaymentsClient({
                               <td className="px-3 py-2.5">
                                 <PaymentStatusBadge status={payment.status} />
                               </td>
-                              <td className="px-3 py-2.5 text-right">
+                              <td className="px-3 py-2.5 text-end">
                                 <Button
                                   type="button"
                                   variant="outline"
                                   size="xs"
                                   onClick={() => void downloadReceipt(payment)}
                                   disabled={downloadingId === payment.id}
-                                  aria-label={`Download receipt ${referenceOf(payment)}`}
+                                  aria-label={t("pay.downloadReceiptAria", { ref: referenceOf(payment) })}
                                 >
                                   {downloadingId === payment.id ? (
                                     <Loader2 size={13} className="animate-spin" aria-hidden />
                                   ) : (
                                     <Download size={13} aria-hidden />
                                   )}
-                                  Receipt
+                                  {t("pay.receipt")}
                                 </Button>
                               </td>
                             </tr>
@@ -960,30 +984,30 @@ export function StudentPaymentsClient({
                 <section className="grid overflow-hidden rounded-xl border md:grid-cols-3">
                   <div className="min-w-0 border-b p-4 md:border-b-0 md:border-e">
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Total lifetime fees billed
+                      {t("pay.totalBilled")}
                     </p>
                     <p className="mt-1 break-words text-base font-semibold leading-tight tabular-nums md:text-lg">
-                      {formatMoney(ledger.totals.assigned, ledger.totals.currency)}
+                      <bdi dir="ltr">{formatMoney(ledger.totals.assigned, ledger.totals.currency)}</bdi>
                     </p>
                   </div>
                   <div className="min-w-0 border-b p-4 md:border-b-0 md:border-e">
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Total paid to date
+                      {t("pay.totalPaid")}
                     </p>
                     <p className="mt-1 break-words text-base font-semibold leading-tight tabular-nums text-success md:text-lg">
-                      {formatMoney(ledger.totals.paid, ledger.totals.currency)}
+                      <bdi dir="ltr">{formatMoney(ledger.totals.paid, ledger.totals.currency)}</bdi>
                     </p>
                   </div>
                   <div className="min-w-0 p-4">
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Outstanding balance
+                      {t("pay.outstanding")}
                     </p>
                     <p
                       className={`mt-1 break-words text-base font-semibold leading-tight tabular-nums md:text-lg ${
                         ledger.totals.balance > 0 ? "text-destructive" : "text-success"
                       }`}
                     >
-                      {formatMoney(ledger.totals.balance, ledger.totals.currency)}
+                      <bdi dir="ltr">{formatMoney(ledger.totals.balance, ledger.totals.currency)}</bdi>
                     </p>
                   </div>
                 </section>

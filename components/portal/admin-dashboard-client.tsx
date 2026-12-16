@@ -56,12 +56,12 @@ const CLOCK_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   minute: "2-digit",
 });
 
-function greetingFor(now: Date | null) {
-  if (!now) return "Welcome back";
+function greetingFor(now: Date | null, t: (key: never) => string) {
+  if (!now) return t("dashboard.welcomeBack" as never);
   const hour = now.getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
+  if (hour < 12) return t("dashboard.goodMorning" as never);
+  if (hour < 17) return t("dashboard.goodAfternoon" as never);
+  return t("dashboard.goodEvening" as never);
 }
 
 function completedPayment(payment: ApiFinancePayment) {
@@ -140,7 +140,7 @@ export function AdminDashboardClient({
       const level =
         currentEnrollment(student)?.schoolClass?.educationLevel ||
         student.educationLevel ||
-        "Unassigned";
+        t("dashboard.unassigned");
       counts.set(level, (counts.get(level) ?? 0) + 1);
     }
     return [...counts.entries()]
@@ -215,7 +215,7 @@ export function AdminDashboardClient({
         .map((result) => academicErrorMessage(result.cause, t("dashboard.error")));
       if (problems.length > 0) setRefreshError(problems.join(" · "));
     } catch (cause) {
-      setRefreshError(academicErrorMessage(cause, "Unable to refresh dashboard"));
+      setRefreshError(academicErrorMessage(cause, t("dashboard.error")));
     } finally {
       setRefreshing(false);
     }
@@ -249,11 +249,11 @@ export function AdminDashboardClient({
       >
         <div
           aria-hidden
-          className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-foreground/[0.03] blur-3xl"
+          className="pointer-events-none absolute -end-16 -top-16 size-64 rounded-full bg-foreground/[0.03] blur-3xl"
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute -bottom-20 -left-10 size-56 rounded-full bg-foreground/[0.02] blur-3xl"
+          className="pointer-events-none absolute -bottom-20 -start-10 size-56 rounded-full bg-foreground/[0.02] blur-3xl"
         />
         <div className="relative flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -268,13 +268,13 @@ export function AdminDashboardClient({
               </Badge>
             </div>
             <h1 id="dashboard-heading" className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">
-              {greetingFor(now)},<span className="bg-gradient-to-r from-neutral-900 via-neutral-700 to-neutral-500 bg-clip-text text-transparent dark:from-white dark:via-neutral-300 dark:to-neutral-500"> Admin</span>
+              {greetingFor(now, t as never)},<span className="bg-gradient-to-r from-neutral-900 via-neutral-700 to-neutral-500 bg-clip-text text-transparent dark:from-white dark:via-neutral-300 dark:to-neutral-500"> {t("dashboard.adminSuffix")}</span>
             </h1>
             <p className="mt-2 text-sm text-muted-foreground">
               {now ? (
-                <span className="tabular-nums">{CLOCK_FORMATTER.format(now)}</span>
+                <span className="tabular-nums"><bdi dir="ltr">{CLOCK_FORMATTER.format(now)}</bdi></span>
               ) : (
-                <span suppressHydrationWarning>— live clock syncing —</span>
+                <span suppressHydrationWarning>{t("dashboard.clockSyncing")}</span>
               )}
             </p>
           </div>

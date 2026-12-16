@@ -38,10 +38,21 @@ import {
 } from "@/components/ui/select";
 import {
   EDUCATION_LEVELS,
-  GRADE_LABELS,
   useLevelGradeTrack,
   type EducationLevel,
 } from "@/components/academics/use-level-grade-track";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
+
+const GRADE_KEYS: Record<string, MessageKey> = {
+  FIRST: "exams.grade1",
+  SECOND: "exams.grade2",
+  THIRD: "exams.grade3",
+  SIXTH: "exams.grade6",
+  SEVENTH: "exams.grade7",
+  EIGHTH: "exams.grade8",
+  NINTH: "exams.grade9",
+};
 import { createHall, deleteHall, listHalls, updateHall } from "@/lib/api/halls";
 import { listClasses } from "@/lib/api/classes";
 import { academicErrorMessage } from "@/lib/format";
@@ -83,6 +94,7 @@ export function RoomsClient({
   loadError: string;
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const cascade = useLevelGradeTrack();
 
   const [rooms, setRooms] = React.useState<ApiHall[]>(initialRooms);
@@ -111,7 +123,7 @@ export function RoomsClient({
         setClasses(classPage.data);
       })
       .catch((cause) => {
-        if (!cancelled) setError(academicErrorMessage(cause, "Unable to load rooms"));
+        if (!cancelled) setError(academicErrorMessage(cause, t("exams.loadRooms")));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -119,7 +131,7 @@ export function RoomsClient({
     return () => {
       cancelled = true;
     };
-  }, [initialRooms.length, initialClasses.length]);
+  }, [initialRooms.length, initialClasses.length, t]);
 
   const availableClasses = React.useMemo(
     () =>
@@ -171,11 +183,11 @@ export function RoomsClient({
     event.preventDefault();
     const cap = Number(capacity);
     if (!selectedClass || !roomName) {
-      setFormError("Select the class this room serves.");
+      setFormError(t("exams.rooms.errSelectClass"));
       return;
     }
     if (!Number.isFinite(cap) || cap < 1) {
-      setFormError("Capacity must be at least 1 seat.");
+      setFormError(t("exams.rooms.errCapacity"));
       return;
     }
     setPending(true);
@@ -186,7 +198,7 @@ export function RoomsClient({
       setCreateOpen(false);
       resetCreate();
     } catch (cause) {
-      setFormError(academicErrorMessage(cause, `${roomName} may already exist.`));
+      setFormError(academicErrorMessage(cause, t("exams.rooms.errMayExist", { roomName })));
     } finally {
       setPending(false);
     }
@@ -203,7 +215,7 @@ export function RoomsClient({
     if (!editTarget) return;
     const cap = Number(editCapacity);
     if (!Number.isFinite(cap) || cap < 1) {
-      setFormError("Capacity must be at least 1 seat.");
+      setFormError(t("exams.rooms.errCapacity"));
       return;
     }
     setPending(true);
@@ -213,7 +225,7 @@ export function RoomsClient({
       setRooms((current) => current.map((room) => (room.id === updated.id ? updated : room)));
       setEditTarget(null);
     } catch (cause) {
-      setFormError(academicErrorMessage(cause, "The room capacity could not be saved."));
+      setFormError(academicErrorMessage(cause, t("exams.rooms.errSaveCapacity")));
     } finally {
       setPending(false);
     }
@@ -227,7 +239,7 @@ export function RoomsClient({
       setRooms((current) => current.filter((room) => room.id !== deleteTarget.id));
       setDeleteTarget(null);
     } catch (cause) {
-      setError(academicErrorMessage(cause, "The room could not be deleted."));
+      setError(academicErrorMessage(cause, t("exams.rooms.errDelete")));
       setDeleteTarget(null);
     } finally {
       setPending(false);
@@ -242,15 +254,14 @@ export function RoomsClient({
             href="/academic/examinations"
             className="-ms-2 mb-1 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
           >
-            ← Examination Center
+            <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t("exams.wizard.back")}
           </Link>
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Examination Center · Room Wizard
+            {t("exams.rooms.eyebrow")}
           </p>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight">Rooms</h1>
+          <h1 className="mt-1 text-xl font-semibold tracking-tight">{t("exams.rooms.pageTitle")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            One room per class — pick a class, the room number is assigned automatically, and set
-            how many candidates it seats.
+            {t("exams.rooms.subtitle")}
           </p>
         </div>
         <div className="flex gap-2 print:hidden">
@@ -262,15 +273,15 @@ export function RoomsClient({
               setCreateOpen(true);
             }}
           >
-            <Plus size={14} aria-hidden /> New room
+            <Plus size={14} aria-hidden /> {t("exams.rooms.newRoom")}
           </Button>
         </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <SummaryTile icon={DoorOpen} label="Rooms" value={rooms.length} />
-        <SummaryTile icon={LayoutGrid} label="Total seats" value={totalSeats} />
-        <SummaryTile icon={Users} label="Classes served" value={grouped.length} />
+        <SummaryTile icon={DoorOpen} label={t("exams.rooms.summaryRooms")} value={rooms.length} />
+        <SummaryTile icon={LayoutGrid} label={t("exams.rooms.summarySeats")} value={totalSeats} />
+        <SummaryTile icon={Users} label={t("exams.rooms.summaryClasses")} value={grouped.length} />
       </div>
 
       {error ? (
@@ -280,7 +291,7 @@ export function RoomsClient({
         >
           <span>{error}</span>
           <Button type="button" variant="outline" size="sm" onClick={() => router.refresh()}>
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       ) : null}
@@ -294,8 +305,8 @@ export function RoomsClient({
       ) : grouped.length === 0 ? (
         <EmptyState
           icon={DoorOpen}
-          title="No rooms yet"
-          description="Create the first room so exams can seat candidates."
+          title={t("exams.examCenter.noRoomsEmpty")}
+          description={t("exams.examCenter.noRoomsEmptyDesc")}
         />
       ) : (
         <div className="space-y-4">
@@ -308,9 +319,9 @@ export function RoomsClient({
                     <CardTitle className="text-sm">{group.className}</CardTitle>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <Badge variant="outline">
-                        {group.rooms.length} room{group.rooms.length === 1 ? "" : "s"}
+                        {t("exams.rooms.roomCount", { count: group.rooms.length })}
                       </Badge>
-                      {roster != null ? <span>{roster} students on roll</span> : null}
+                      {roster != null ? <span>{t("exams.rooms.onRoll", { count: roster })}</span> : null}
                     </div>
                   </div>
                 </CardHeader>
@@ -330,10 +341,10 @@ export function RoomsClient({
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium">{room.name}</p>
                             <p className="text-xs text-muted-foreground">
-                              Capacity {room.capacity} ·{" "}
-                              {room.type === "VIRTUAL" ? "Virtual" : "Physical"}
+                              {t("exams.rooms.capacityMeta", { capacity: room.capacity })} ·{" "}
+                              {room.type === "VIRTUAL" ? t("exams.rooms.virtual") : t("exams.rooms.physical")}
                               {overCapacity ? (
-                                <span className="text-amber-600"> · roster exceeds capacity</span>
+                                <span className="text-amber-600"> · {t("exams.rooms.overCapacity")}</span>
                               ) : null}
                             </p>
                           </div>
@@ -343,13 +354,13 @@ export function RoomsClient({
                             href={`/school/admin/exams/rooms/${room.id}`}
                             className={buttonVariants({ variant: "outline", size: "sm" })}
                           >
-                            Seating
+                            {t("exams.rooms.seating")}
                           </Link>
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={`Edit capacity for ${room.name}`}
+                            aria-label={t("exams.rooms.editCapacityAria", { name: room.name })}
                             onClick={() => openEdit(room)}
                           >
                             <Pencil size={14} aria-hidden />
@@ -358,7 +369,7 @@ export function RoomsClient({
                             type="button"
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={`Delete ${room.name}`}
+                            aria-label={t("exams.rooms.deleteAria", { name: room.name })}
                             onClick={() => setDeleteTarget(room)}
                           >
                             <Trash2 size={14} aria-hidden />
@@ -386,16 +397,15 @@ export function RoomsClient({
         <DialogContent className="sm:max-w-md">
           <form onSubmit={(event) => void handleCreate(event)}>
             <DialogHeader>
-              <DialogTitle>New room</DialogTitle>
+              <DialogTitle>{t("exams.rooms.dialogNewTitle")}</DialogTitle>
               <DialogDescription>
-                Choose the class, then set the capacity. The room number follows the class
-                automatically.
+                {t("exams.rooms.dialogNewDesc")}
               </DialogDescription>
             </DialogHeader>
             <div className="my-4 space-y-3">
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-2">
-                  <Label>Level</Label>
+                  <Label>{t("exams.rooms.levelLabel")}</Label>
                   <Select
                     value={cascade.educationLevel}
                     onValueChange={(value) => {
@@ -403,20 +413,20 @@ export function RoomsClient({
                       setClassId("");
                     }}
                   >
-                    <SelectTrigger aria-label="Educational level">
+                    <SelectTrigger aria-label={t("exams.wizard.levelLabel")}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       {EDUCATION_LEVELS.map((level) => (
                         <SelectItem key={level} value={level}>
-                          {level === "SECONDARY" ? "Secondary" : "Intermediate"}
+                          {level === "SECONDARY" ? t("exams.lvlSecondary") : t("exams.lvlIntermediate")}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Grade</Label>
+                  <Label>{t("exams.wizard.gradeLabel")}</Label>
                   <Select
                     value={cascade.grade}
                     onValueChange={(value) => {
@@ -424,13 +434,13 @@ export function RoomsClient({
                       setClassId("");
                     }}
                   >
-                    <SelectTrigger aria-label="Grade">
+                    <SelectTrigger aria-label={t("exams.wizard.gradeLabel")}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       {cascade.grades.map((grade) => (
                         <SelectItem key={grade} value={grade}>
-                          {GRADE_LABELS[grade as keyof typeof GRADE_LABELS] ?? grade}
+                          {GRADE_KEYS[grade] ? t(GRADE_KEYS[grade]) : grade}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -438,7 +448,7 @@ export function RoomsClient({
                 </div>
                 {cascade.needsTrack ? (
                   <div className="space-y-2">
-                    <Label>Track</Label>
+                    <Label>{t("exams.wizard.trackLabel")}</Label>
                     <Select
                       value={cascade.track ?? ""}
                       onValueChange={(value) => {
@@ -446,12 +456,12 @@ export function RoomsClient({
                         setClassId("");
                       }}
                     >
-                      <SelectTrigger aria-label="Track">
-                        <SelectValue placeholder="Track" />
+                      <SelectTrigger aria-label={t("exams.wizard.trackLabel")}>
+                        <SelectValue placeholder={t("exams.wizard.trackLabel")} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="ART">Art</SelectItem>
-                        <SelectItem value="SCIENCE">Science</SelectItem>
+                        <SelectItem value="ART">{t("exams.trkArt")}</SelectItem>
+                        <SelectItem value="SCIENCE">{t("exams.trkScience")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -459,15 +469,15 @@ export function RoomsClient({
               </div>
 
               <div className="space-y-2">
-                <Label>Class</Label>
+                <Label>{t("exams.rooms.classLabel")}</Label>
                 {availableClasses.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    No classes registered for this level/grade yet.
+                    {t("exams.rooms.noClasses")}
                   </p>
                 ) : (
                   <Select value={classId} onValueChange={setClassId}>
-                    <SelectTrigger aria-label="Class">
-                      <SelectValue placeholder="Select class" />
+                    <SelectTrigger aria-label={t("exams.rooms.classLabel")}>
+                      <SelectValue placeholder={t("exams.rooms.selectClass")} />
                     </SelectTrigger>
                     <SelectContent>
                       {availableClasses.map((schoolClass) => (
@@ -482,18 +492,21 @@ export function RoomsClient({
 
               <div className="rounded-lg border bg-muted/40 p-3 text-sm">
                 <p className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Room name</span>
-                  <span className="truncate font-medium">{roomName || "Pick a class"}</span>
+                  <span className="text-muted-foreground">{t("exams.rooms.roomName")}</span>
+                  <span className="truncate font-medium">{roomName || t("exams.rooms.pickClass")}</span>
                 </p>
                 {autoRoomNumber != null ? (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    This will be room #{autoRoomNumber} for {selectedClass?.className}.
+                    {t("exams.rooms.autoNumber", {
+                      number: autoRoomNumber,
+                      className: selectedClass?.className ?? "",
+                    })}
                   </p>
                 ) : null}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="room-capacity">Capacity</Label>
+                <Label htmlFor="room-capacity">{t("exams.rooms.capacityLabel")}</Label>
                 <Input
                   id="room-capacity"
                   inputMode="numeric"
@@ -517,15 +530,15 @@ export function RoomsClient({
                 }}
                 disabled={pending}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={pending || !selectedClass}>
                 {pending ? (
                   <>
-                    <Loader2 size={14} className="animate-spin" aria-hidden /> Creating…
+                    <Loader2 size={14} className="animate-spin" aria-hidden /> {t("exams.rooms.creating")}
                   </>
                 ) : (
-                  "Create room"
+                  t("exams.rooms.createRoom")
                 )}
               </Button>
             </DialogFooter>
@@ -542,11 +555,11 @@ export function RoomsClient({
         <DialogContent className="sm:max-w-sm">
           <form onSubmit={(event) => void handleEdit(event)}>
             <DialogHeader>
-              <DialogTitle>Edit capacity</DialogTitle>
+              <DialogTitle>{t("exams.rooms.editCapacityTitle")}</DialogTitle>
               <DialogDescription>{editTarget?.name}</DialogDescription>
             </DialogHeader>
             <div className="my-4 space-y-2">
-              <Label htmlFor="edit-capacity">Capacity</Label>
+              <Label htmlFor="edit-capacity">{t("exams.rooms.capacityLabel")}</Label>
               <Input
                 id="edit-capacity"
                 inputMode="numeric"
@@ -566,10 +579,10 @@ export function RoomsClient({
                 onClick={() => setEditTarget(null)}
                 disabled={pending}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={pending}>
-                {pending ? "Saving…" : "Save capacity"}
+                {pending ? t("exams.rooms.saving") : t("exams.rooms.saveCapacity")}
               </Button>
             </DialogFooter>
           </form>
@@ -584,14 +597,13 @@ export function RoomsClient({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this room?</AlertDialogTitle>
+            <AlertDialogTitle>{t("exams.rooms.deleteTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {deleteTarget?.name} will be removed from the room list. Seating for exams that use it
-              is removed too.
+              {t("exams.rooms.deleteDesc", { name: deleteTarget?.name ?? "" })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={pending}>{t("common.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={(event) => {
                 event.preventDefault();
@@ -599,7 +611,7 @@ export function RoomsClient({
               }}
               disabled={pending}
             >
-              {pending ? "Deleting…" : "Delete room"}
+              {pending ? t("exams.rooms.deleting") : t("exams.rooms.deleteRoom")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

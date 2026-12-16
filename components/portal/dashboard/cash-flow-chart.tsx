@@ -20,6 +20,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCompactMoney, formatMoney } from "@/lib/dashboard-format";
+import { useI18n } from "@/lib/i18n/locale-provider";
 
 export type FlowRow = {
   label: string;
@@ -28,11 +29,13 @@ export type FlowRow = {
   payroll: number;
 };
 
-const CASH_FLOW_CONFIG = {
-  revenue: { label: "Fee inflows", color: "var(--foreground)" },
-  expenses: { label: "Operational outflows", color: "#f59e0b" },
-  payroll: { label: "Teacher payouts", color: "var(--muted-foreground)" },
-} satisfies ChartConfig;
+function cashFlowConfig(t: (key: never) => string): ChartConfig {
+  return {
+    revenue: { label: t("dashboard.chartFeeInflows" as never), color: "var(--foreground)" },
+    expenses: { label: t("dashboard.chartOperationalOutflows" as never), color: "#f59e0b" },
+    payroll: { label: t("dashboard.chartTeacherPayouts" as never), color: "var(--muted-foreground)" },
+  };
+}
 
 export function CashFlowChart({
   data,
@@ -45,6 +48,8 @@ export function CashFlowChart({
   loading: boolean;
   monthCount: number;
 }) {
+  const { t } = useI18n();
+  const config = cashFlowConfig(t as never);
   const hasData = data.some((row) => row.revenue || row.expenses || row.payroll);
 
   return (
@@ -57,19 +62,19 @@ export function CashFlowChart({
           >
             <Wallet size={14} className="text-foreground" />
           </span>
-          Cash flow & financial trends
+          {t("dashboard.cashFlowTitle")}
         </CardTitle>
         <CardDescription>
           {loading
-            ? "Building the monthly ledger series..."
-            : `Monthly fee inflows against teacher payouts and operational outflows across the last ${monthCount} months.`}
+            ? t("dashboard.cashFlowBuilding")
+            : t("dashboard.cashFlowDesc", { count: monthCount })}
         </CardDescription>
       </CardHeader>
       <CardContent className="p-4">
         {loading ? (
           <Skeleton className="h-[300px] w-full" />
         ) : hasData ? (
-          <ChartContainer config={CASH_FLOW_CONFIG} className="h-[300px] w-full">
+          <ChartContainer config={config} className="h-[300px] w-full">
             <AreaChart data={data} margin={{ left: 4, right: 8, top: 12 }}>
               <defs>
                 <linearGradient id="dashRevenue" x1="0" y1="0" x2="0" y2="1">
@@ -107,8 +112,8 @@ export function CashFlowChart({
         ) : (
           <EmptyState
             icon={Wallet}
-            title="No cash flow activity yet"
-            description="Once payments, expenses, or payouts are recorded, the monthly trend appears here."
+            title={t("dashboard.cashFlowEmptyTitle")}
+            description={t("dashboard.cashFlowEmptyDesc")}
           />
         )}
       </CardContent>

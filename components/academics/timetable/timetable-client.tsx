@@ -8,16 +8,27 @@ import { TIMETABLE_TYPES, type TimetableTypeId } from "@/lib/api/types";
 import type { ApiSchoolClass, ApiSubject, ApiTeacher, ApiTimetableEntry } from "@/lib/api/types";
 import { teacherName } from "./timetable-utils";
 import { ClassWeekCard, TeacherWeekCard, teacherSearchText } from "./timetable-cards";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 const TABS = [
-  { id: "class" as const, label: "Class", icon: GraduationCap },
-  { id: "teacher" as const, label: "Teacher", icon: Users },
+  { id: "class" as const, labelKey: "tt.tabClass" as MessageKey, icon: GraduationCap },
+  { id: "teacher" as const, labelKey: "tt.tabTeacher" as MessageKey, icon: Users },
 ];
 
 type TabId = (typeof TABS)[number]["id"];
+type Translator = (key: MessageKey, params?: Record<string, string | number>) => string;
 
-function typeLabel(type: string) {
-  return TIMETABLE_TYPES.find((entry) => entry.id === type)?.label ?? type;
+const TYPE_LABEL_KEYS: Record<string, MessageKey> = {
+  REGULAR: "tt.typeRegular",
+  REVISION: "tt.typeRevision",
+  TEST: "tt.typeTest",
+  EXAMINATION: "tt.typeExamination",
+};
+
+function typeLabel(type: string, t: Translator) {
+  const key = TYPE_LABEL_KEYS[type];
+  return key ? t(key) : TIMETABLE_TYPES.find((entry) => entry.id === type)?.label ?? type;
 }
 
 function comboKey(entry: ApiTimetableEntry) {
@@ -25,8 +36,8 @@ function comboKey(entry: ApiTimetableEntry) {
   return `${type}:${type === "EXAMINATION" ? entry.examName ?? "" : ""}`;
 }
 
-function comboTitle(type: string, examName: string) {
-  return `${typeLabel(type)}${examName ? ` · ${examName}` : ""}`;
+function comboTitle(type: string, examName: string, t: Translator) {
+  return `${typeLabel(type, t)}${examName ? ` · ${examName}` : ""}`;
 }
 
 /**
@@ -53,6 +64,7 @@ export function TimetableClient({
   refsError?: string;
 }) {
   const router = useRouter();
+  const { t } = useI18n();
   const [tab, setTab] = React.useState<TabId>(
     TABS.some((entry) => entry.id === initialTab) ? (initialTab as TabId) : "class",
   );
@@ -120,25 +132,25 @@ export function TimetableClient({
           .flatMap((group) => {
             const classRef = classes.find((schoolClass) => schoolClass.id === group.classId);
             if (!classRef || !classNameMatches(classRef.className, searchNeedle)) return [];
-            const title = `${classRef.className} · ${comboTitle(type, group.examName)}`;
+            const title = `${classRef.className} · ${comboTitle(type, group.examName, t)}`;
             return [{ key: `cls:${group.classId}:exam:${group.examName}`, title, node: <ClassWeekCard title={title} entries={group.entries} subjects={subjects} teacherById={teacherById} /> }];
           })
       : classes
           .flatMap((schoolClass) => {
             if (!classNameMatches(schoolClass.className, searchNeedle)) return [];
             const entries = byClassId.get(schoolClass.id) ?? [];
-            const title = `${schoolClass.className} · ${comboTitle(type, "")}`;
+            const title = `${schoolClass.className} · ${comboTitle(type, "", t)}`;
             return [{
               key: `cls:${schoolClass.id}`,
               title,
-              node: <ClassWeekCard title={title} entries={entries} subjects={subjects} teacherById={teacherById} emptyHint="No timetable recorded for this class yet." />,
+              node: <ClassWeekCard title={title} entries={entries} subjects={subjects} teacherById={teacherById} emptyHint={t("tt.emptyClassHint")} />,
             }];
           });
     return {
       cards: cards.sort((left, right) => left.title.localeCompare(right.title)),
       total: type === "EXAMINATION" ? examTotal : classes.filter((schoolClass) => classNameMatches(schoolClass.className, searchNeedle)).length,
     };
-  }, [yearEntries, classes, subjects, teacherById, classNameMatches, type, examFilter, searchNeedle]);
+  }, [yearEntries, classes, subjects, teacherById, classNameMatches, type, examFilter, searchNeedle, t]);
 
   const teacherCards = React.useMemo(() => {
     const byTeacher = new Map<string, Map<string, { type: string; examName: string; entries: ApiTimetableEntry[] }>>();
@@ -173,11 +185,12 @@ export function TimetableClient({
       .filter((row) => searchNeedle === "" || teacherSearchText(row.teacher).includes(searchNeedle))
       .sort(
         (left, right) =>
-          teacherName(left.teacher).localeCompare(teacherName(right.teacher)) ||
+          teacherName(left.teacher, t("tt.unassigned")).localeCompare(teacherName(right.teacher, t("tt.unassigned"))) ||
           `${left.type}:${left.examName}`.localeCompare(`${right.type}:${right.examName}`),
       )
       .map((row) => {
-        const title = row.type === "" ? teacherName(row.teacher) : `${teacherName(row.teacher)} · ${comboTitle(row.type, row.examName)}`;
+        const teacherLabel = teacherName(row.teacher, t("tt.unassigned"));
+        const title = row.type === "" ? teacherLabel : `${teacherLabel} · ${comboTitle(row.type, row.examName, t)}`;
         return {
           key: `tch:${row.teacher.id}:${row.type}:${row.examName}`,
           title,
@@ -185,7 +198,7 @@ export function TimetableClient({
         };
       });
     return { cards, total: rows.length };
-  }, [yearEntries, classes, teachers, searchNeedle]);
+  }, [yearEntries, classes, teachers, searchNeedle, t]);
 
   const visible = tab === "class" ? classCards : teacherCards;
 
@@ -193,14 +206,14 @@ export function TimetableClient({
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold"><Clock size={20} aria-hidden /> Timetables</h1>
+          <h1 className="flex items-center gap-2 text-xl font-semibold"><Clock size={20} aria-hidden /> {t("tt.title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Every {tab === "class" ? "class" : "teacher"} timetable below — one per row, searchable by {tab === "class" ? "class" : "teacher"} name.
+            {tab === "class" ? t("tt.subtitleClass") : t("tt.subtitleTeacher")}
           </p>
         </div>
       </div>
 
-      <div className="flex w-fit gap-1.5 rounded-lg bg-muted p-1 print:hidden" role="tablist" aria-label="Timetable view">
+      <div className="flex w-fit gap-1.5 rounded-lg bg-muted p-1 print:hidden" role="tablist" aria-label={t("tt.viewAria")}>
         {TABS.map((entry) => {
           const active = tab === entry.id;
           const Icon = entry.icon;
@@ -215,7 +228,7 @@ export function TimetableClient({
               onClick={() => selectTab(entry.id)}
               className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${active ? "border bg-card shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
             >
-              <Icon size={14} aria-hidden /> {entry.label}
+              <Icon size={14} aria-hidden /> {t(entry.labelKey)}
             </button>
           );
         })}
@@ -224,12 +237,12 @@ export function TimetableClient({
       {refsError ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive print:hidden">
           <span>{refsError}</span>
-          <Button type="button" variant="outline" size="sm" onClick={() => router.refresh()}>Retry</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => router.refresh()}>{t("common.retry")}</Button>
         </div>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2 text-sm print:hidden">
-        <label htmlFor="timetable-search" className="text-muted-foreground">Search</label>
+        <label htmlFor="timetable-search" className="text-muted-foreground">{t("common.search")}</label>
         <div className="relative">
           <input
             ref={searchInputRef}
@@ -240,16 +253,16 @@ export function TimetableClient({
             onKeyDown={(event) => {
               if (event.key === "Escape") clearSearch();
             }}
-            placeholder={tab === "class" ? "Search by class name…" : "Search by teacher name or number…"}
+            placeholder={tab === "class" ? t("tt.searchPlaceholderClass") : t("tt.searchPlaceholderTeacher")}
             aria-controls="timetable-grid"
-            className="h-9 w-60 rounded-md border border-input bg-transparent pl-2.5 pr-8 text-sm placeholder:text-muted-foreground/60 focus-visible:outline focus-visible:outline-ring"
+            className="h-9 w-60 rounded-md border border-input bg-transparent ps-2.5 pe-8 text-sm placeholder:text-muted-foreground/60 focus-visible:outline focus-visible:outline-ring"
           />
           {search ? (
             <button
               type="button"
               onClick={clearSearch}
-              aria-label="Clear search"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-ring"
+              aria-label={t("att.clearSearch")}
+              className="absolute end-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-ring"
             >
               <X size={14} aria-hidden />
             </button>
@@ -257,7 +270,7 @@ export function TimetableClient({
         </div>
         {search.trim() ? (
           <span aria-live="polite" className="text-xs text-muted-foreground">
-            {visible.cards.length} of {visible.total} shown
+            {t("att.shownOf", { shown: visible.cards.length, total: visible.total })}
           </span>
         ) : null}
       </div>
@@ -266,34 +279,34 @@ export function TimetableClient({
         {tab === "class" ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2 text-sm print:hidden">
-              <label htmlFor="timetable-type" className="text-muted-foreground">Timetable type</label>
+              <label htmlFor="timetable-type" className="text-muted-foreground">{t("tt.typeLabel")}</label>
               <select
                 id="timetable-type"
                 value={type}
                 onChange={(event) => setType(event.target.value as TimetableTypeId)}
                 className="h-9 rounded-md border border-input bg-transparent px-2.5 text-sm focus-visible:outline focus-visible:outline-ring"
-                aria-label="Timetable type"
+                aria-label={t("tt.typeLabel")}
               >
-                {TIMETABLE_TYPES.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+                {TIMETABLE_TYPES.map((entry) => <option key={entry.id} value={entry.id}>{typeLabel(entry.id, t)}</option>)}
               </select>
               {type === "EXAMINATION" ? (
                 <>
-                  <label htmlFor="timetable-exam" className="text-muted-foreground">Exam</label>
+                  <label htmlFor="timetable-exam" className="text-muted-foreground">{t("tt.exam")}</label>
                   <input
                     id="timetable-exam"
                     value={examName}
                     onChange={(event) => setExamName(event.target.value)}
-                    placeholder="e.g. Midterm"
+                    placeholder={t("tt.examPlaceholder")}
                     maxLength={150}
                     className="h-9 w-48 rounded-md border border-input bg-transparent px-2.5 text-sm focus-visible:outline focus-visible:outline-ring"
                   />
                 </>
               ) : null}
             </div>
-            <CardGrid cards={classCards.cards} emptyMessage="No class timetable matches your search." />
+            <CardGrid cards={classCards.cards} emptyMessage={t("tt.noClassMatch")} />
           </div>
         ) : (
-          <CardGrid cards={teacherCards.cards} emptyMessage="No teacher timetable matches your search." />
+          <CardGrid cards={teacherCards.cards} emptyMessage={t("tt.noTeacherMatch")} />
         )}
       </div>
     </div>

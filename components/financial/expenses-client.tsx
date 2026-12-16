@@ -41,6 +41,8 @@ import {
 } from "@/components/ui/sheet";
 import { listFinanceExpenses, type ApiFinanceExpense } from "@/lib/api/finance";
 import { academicErrorMessage } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/locale-provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 const DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
@@ -49,24 +51,24 @@ const DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-const DATE_RANGES = [
-  { value: "all", label: "All dates" },
-  { value: "today", label: "Today" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: "month", label: "This month" },
-  { value: "year", label: "This year" },
-] as const;
+type DateRange = "all" | "today" | "7d" | "30d" | "month" | "year";
 
-type DateRange = (typeof DATE_RANGES)[number]["value"];
+const DATE_RANGES: { value: DateRange; labelKey: MessageKey }[] = [
+  { value: "all", labelKey: "fin.allDates" },
+  { value: "today", labelKey: "fin.today" },
+  { value: "7d", labelKey: "fin.last7" },
+  { value: "30d", labelKey: "fin.last30" },
+  { value: "month", labelKey: "fin.thisMonth" },
+  { value: "year", labelKey: "fin.thisYear" },
+];
 
-const STATUS_OPTIONS = [
-  { value: "all", label: "All statuses" },
-  { value: "paid", label: "Paid" },
-  { value: "approved", label: "Approved" },
-  { value: "pending", label: "Pending" },
-  { value: "rejected", label: "Rejected" },
-] as const;
+const STATUS_OPTIONS: { value: string; labelKey: MessageKey }[] = [
+  { value: "all", labelKey: "fin.allStatuses" },
+  { value: "paid", labelKey: "fin.statusPaid" },
+  { value: "approved", labelKey: "fin.statusApproved" },
+  { value: "pending", labelKey: "fin.statusPending" },
+  { value: "rejected", labelKey: "fin.statusRejected" },
+];
 
 const currencyFormatters = new Map<string, Intl.NumberFormat>();
 
@@ -75,18 +77,17 @@ type StatusMeta = {
   variant: BadgeVariant;
 };
 
-const STATUS_META: Record<string, StatusMeta> = {
-  paid: { label: "Paid", variant: "success" },
-  approved: { label: "Approved", variant: "info" },
-  pending: { label: "Pending", variant: "warning" },
-  rejected: { label: "Rejected", variant: "destructive" },
+const STATUS_META: Record<string, { labelKey: MessageKey; variant: BadgeVariant }> = {
+  paid: { labelKey: "fin.statusPaid", variant: "success" },
+  approved: { labelKey: "fin.statusApproved", variant: "info" },
+  pending: { labelKey: "fin.statusPending", variant: "warning" },
+  rejected: { labelKey: "fin.statusRejected", variant: "destructive" },
 };
 
-function statusMeta(status: string): StatusMeta {
-  return STATUS_META[status?.toLowerCase()] ?? {
-    label: status ? "Unknown" : "Pending",
-    variant: "muted",
-  };
+function statusMeta(status: string, t: (key: MessageKey) => string): StatusMeta {
+  const meta = STATUS_META[status?.toLowerCase()];
+  if (meta) return { label: t(meta.labelKey), variant: meta.variant };
+  return { label: status ? t("fin.statusUnknown") : t("fin.statusPending"), variant: "muted" };
 }
 
 function formatMoney(value: number, currency: string) {
@@ -163,6 +164,7 @@ export function ExpensesClient({
   initialExpenses: ApiFinanceExpense[];
   initialError: string;
 }) {
+  const { t } = useI18n();
   const [expenses, setExpenses] = React.useState(initialExpenses);
   const [refreshing, setRefreshing] = React.useState(false);
   const [refreshError, setRefreshError] = React.useState("");
@@ -228,7 +230,7 @@ export function ExpensesClient({
       const next = await listFinanceExpenses();
       setExpenses(next);
     } catch (cause) {
-      setRefreshError(academicErrorMessage(cause, "Unable to load expenses"));
+      setRefreshError(academicErrorMessage(cause, t("exp.errorLoad")));
     } finally {
       setRefreshing(false);
     }
@@ -239,13 +241,13 @@ export function ExpensesClient({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            School Admin / Financial Affairs
+            {t("fin.breadcrumb")}
           </p>
           <h1 className="mt-1 flex items-center gap-2 text-xl font-semibold tracking-tight">
-            <ReceiptText size={20} className="text-primary" aria-hidden /> Expenses
+            <ReceiptText size={20} className="text-primary" aria-hidden /> {t("exp.title")}
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Every recorded expense with category, amount, status, and vendor details.
+            {t("exp.subtitle")}
           </p>
         </div>
         <Button
@@ -259,7 +261,7 @@ export function ExpensesClient({
           ) : (
             <RefreshCw size={14} aria-hidden />
           )}
-          {refreshing ? "Refreshing..." : "Refresh"}
+          {refreshing ? t("fin.refreshing") : t("fin.refresh")}
         </Button>
       </div>
 
@@ -276,7 +278,7 @@ export function ExpensesClient({
             onClick={() => void refreshExpenses()}
             disabled={refreshing}
           >
-            Retry
+            {t("common.retry")}
           </Button>
         </div>
       ) : null}
@@ -284,13 +286,13 @@ export function ExpensesClient({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Expense records
+            {t("exp.statRecords")}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{expenses.length}</p>
         </div>
         <div className="min-w-0 rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Total recorded
+            {t("exp.statTotal")}
           </p>
           <p className="mt-1 break-words text-base font-semibold tabular-nums md:text-2xl md:leading-tight">
             {formatMoney(totalAmount, primaryCurrency)}
@@ -298,7 +300,7 @@ export function ExpensesClient({
         </div>
         <div className="min-w-0 rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Paid total
+            {t("exp.statPaidTotal")}
           </p>
           <p className="mt-1 break-words text-base font-semibold tabular-nums md:text-2xl md:leading-tight">
             {formatMoney(paidAmount, primaryCurrency)}
@@ -306,7 +308,7 @@ export function ExpensesClient({
         </div>
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Pending approval
+            {t("exp.statPending")}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">{pendingCount}</p>
         </div>
@@ -316,13 +318,13 @@ export function ExpensesClient({
         <CardHeader className="gap-3 border-b">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <CardTitle>All expenses</CardTitle>
+              <CardTitle>{t("exp.allExpenses")}</CardTitle>
               <CardDescription>
-                Search by title, vendor, or category and filter by status, category, or date.
+                {t("exp.allExpensesDesc")}
               </CardDescription>
             </div>
             <Badge variant="muted" className="tabular-nums">
-              {filtered.length} of {expenses.length}
+              {t("fin.showingCount", { shown: filtered.length, total: expenses.length })}
             </Badge>
           </div>
 
@@ -330,35 +332,35 @@ export function ExpensesClient({
             <div className="relative">
               <Search
                 size={14}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                 aria-hidden
               />
               <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search title, vendor, or category"
-                aria-label="Search expenses"
+                placeholder={t("exp.searchPlaceholder")}
+                aria-label={t("exp.searchAria")}
                 className="ps-8"
               />
             </div>
             <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger aria-label="Filter by status" className="h-8">
-                <SelectValue placeholder="All statuses" />
+              <SelectTrigger aria-label={t("fin.filterStatusAria")} className="h-8">
+                <SelectValue placeholder={t("fin.allStatuses")} />
               </SelectTrigger>
               <SelectContent>
                 {STATUS_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
-                    {option.label}
+                    {t(option.labelKey)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger aria-label="Filter by category" className="h-8">
-                <SelectValue placeholder="All categories" />
+              <SelectTrigger aria-label={t("fin.filterCategoryAria")} className="h-8">
+                <SelectValue placeholder={t("fin.allCategories")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All categories</SelectItem>
+                <SelectItem value="all">{t("fin.allCategories")}</SelectItem>
                 {categoryOptions.map((option) => (
                   <SelectItem key={option} value={option}>
                     {option}
@@ -367,13 +369,13 @@ export function ExpensesClient({
               </SelectContent>
             </Select>
             <Select value={dateRange} onValueChange={(value) => setDateRange(value as DateRange)}>
-              <SelectTrigger aria-label="Filter by date range" className="h-8">
-                <SelectValue placeholder="All dates" />
+              <SelectTrigger aria-label={t("fin.filterDateAria")} className="h-8">
+                <SelectValue placeholder={t("fin.allDates")} />
               </SelectTrigger>
               <SelectContent>
                 {DATE_RANGES.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
-                    {option.label}
+                    {t(option.labelKey)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -385,7 +387,7 @@ export function ExpensesClient({
               disabled={!filtersActive}
               className="justify-self-start lg:justify-self-auto"
             >
-              Clear filters
+              {t("fin.clearFilters")}
             </Button>
           </div>
         </CardHeader>
@@ -395,17 +397,17 @@ export function ExpensesClient({
             <div className="p-4">
               <EmptyState
                 icon={ReceiptText}
-                title="No expenses yet"
-                description="Recorded expenses will appear here once they are added."
+                title={t("exp.emptyTitle")}
+                description={t("exp.emptyDesc")}
               />
             </div>
           ) : filtered.length === 0 ? (
             <div className="p-4">
               <EmptyState
                 icon={Search}
-                title="No expenses match these filters"
-                description="Try a different search term, category, status, or date range."
-                action={{ label: "Clear filters", onClick: clearFilters }}
+                title={t("exp.noMatchTitle")}
+                description={t("exp.noMatchDesc")}
+                action={{ label: t("fin.clearFilters"), onClick: clearFilters }}
               />
             </div>
           ) : (
@@ -413,29 +415,29 @@ export function ExpensesClient({
               <table className="w-full min-w-[900px] caption-bottom text-sm">
                 <thead className="border-b bg-muted/40">
                   <tr>
-                    <th className="h-10 px-4 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Expense / vendor
+                    <th className="h-10 px-4 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("exp.colExpense")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Category
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("exp.colCategory")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Date
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("exp.date")}
                     </th>
-                    <th className="h-10 px-3 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Amount
+                    <th className="h-10 px-3 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("exp.amount")}
                     </th>
-                    <th className="h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Status
+                    <th className="h-10 px-3 text-start align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("exp.status")}
                     </th>
-                    <th className="h-10 px-4 text-right align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Action
+                    <th className="h-10 px-4 text-end align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("fin.action")}
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {filtered.map((expense) => {
-                    const meta = statusMeta(expense.status);
+                    const meta = statusMeta(expense.status, t);
                     return (
                       <tr
                         key={expense.id}
@@ -445,21 +447,21 @@ export function ExpensesClient({
                           <button
                             type="button"
                             onClick={() => setSelectedExpenseId(expense.id)}
-                            className="group max-w-[320px] text-left"
+                            className="group max-w-[320px] text-start"
                           >
                             <span className="block truncate font-medium group-hover:text-primary group-hover:underline">
-                              {expense.title || "Untitled expense"}
+                              {expense.title || t("exp.untitled")}
                             </span>
                             <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                               <Store size={11} aria-hidden />
                               <span className="truncate">
-                                {expense.vendor || "No vendor recorded"}
+                                {expense.vendor || t("exp.noVendor")}
                               </span>
                             </span>
                           </button>
                         </td>
                         <td className="px-3 py-3 align-middle">
-                          <Badge variant="outline">{expense.categoryName || "Uncategorized"}</Badge>
+                          <Badge variant="outline">{expense.categoryName || t("fin.uncategorized")}</Badge>
                         </td>
                         <td className="px-3 py-3 align-middle">
                           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -467,21 +469,21 @@ export function ExpensesClient({
                             {formatDate(expense.incurredAt)}
                           </span>
                         </td>
-                        <td className="px-3 py-3 text-right align-middle font-semibold tabular-nums text-destructive">
-                          {formatMoney(expense.amount, expense.currencyCode)}
+                        <td className="px-3 py-3 text-end align-middle font-semibold tabular-nums text-destructive">
+                          <bdi dir="ltr" className="tabular-nums">{formatMoney(expense.amount, expense.currencyCode)}</bdi>
                         </td>
                         <td className="px-3 py-3 align-middle">
                           <Badge variant={meta.variant}>{meta.label}</Badge>
                         </td>
-                        <td className="px-4 py-3 text-right align-middle">
+                        <td className="px-4 py-3 text-end align-middle">
                           <Button
                             type="button"
                             variant="outline"
                             size="xs"
                             onClick={() => setSelectedExpenseId(expense.id)}
                           >
-                            View details
-                            <ChevronRight size={13} aria-hidden />
+                            {t("exp.viewDetails")}
+                            <ChevronRight size={13} aria-hidden className="rtl:-scale-x-100" />
                           </Button>
                         </td>
                       </tr>
@@ -495,15 +497,13 @@ export function ExpensesClient({
 
         <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t text-xs text-muted-foreground">
           <span>
-            Showing <span className="font-medium text-foreground">{filtered.length}</span> of{" "}
-            <span className="font-medium text-foreground">{expenses.length}</span> expenses
-            {" - "}
-            <span className="font-medium text-foreground">
-              {formatMoney(visibleAmount, primaryCurrency)}
-            </span>{" "}
-            visible
+            {t("exp.footerShowing", {
+              shown: filtered.length,
+              total: expenses.length,
+              amount: formatMoney(visibleAmount, primaryCurrency),
+            })}
           </span>
-          <span>Newest expense first</span>
+          <span>{t("exp.footerNewest")}</span>
         </CardFooter>
       </Card>
 
@@ -516,42 +516,44 @@ export function ExpensesClient({
         <SheetContent className="w-full gap-0 p-0 sm:max-w-2xl">
           <SheetHeader className="border-b p-5 pe-12">
             <SheetDescription className="text-xs font-medium uppercase tracking-wider">
-              Expense record
+              {t("exp.record")}
             </SheetDescription>
             <SheetTitle className="text-lg">
-              {selected?.title || "Untitled expense"}
+              {selected?.title || t("exp.untitled")}
             </SheetTitle>
             <p className="text-sm text-muted-foreground">
-              {selected?.categoryName || "Uncategorized"} - recorded{" "}
-              {formatDate(selected?.incurredAt)}
+              {t("exp.recordMeta", {
+                category: selected?.categoryName || t("fin.uncategorized"),
+                date: formatDate(selected?.incurredAt),
+              })}
             </p>
           </SheetHeader>
 
           {selected ? (
             <div key={selected.id} className="min-h-0 flex-1 overflow-y-auto p-5">
               <section
-                aria-label="Expense summary"
+                aria-label={t("exp.summaryAria")}
                 className="grid overflow-hidden rounded-xl border"
               >
                 <div className="border-b p-4">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="muted">{statusMeta(selected.status).label}</Badge>
-                    <Badge variant="outline">{selected.categoryName || "Uncategorized"}</Badge>
+                    <Badge variant="muted">{statusMeta(selected.status, t).label}</Badge>
+                    <Badge variant="outline">{selected.categoryName || t("fin.uncategorized")}</Badge>
                   </div>
                 </div>
                 <div className="grid gap-4 p-4">
                   <div className="flex flex-wrap gap-x-8 gap-y-3">
                     <div>
                       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Amount
+                        {t("exp.amount")}
                       </p>
                       <p className="mt-0.5 break-words text-xl font-semibold leading-tight tabular-nums">
-                        {formatMoney(selected.amount, selected.currencyCode)}
+                        <bdi dir="ltr">{formatMoney(selected.amount, selected.currencyCode)}</bdi>
                       </p>
                     </div>
                     <div>
                       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Date
+                        {t("exp.date")}
                       </p>
                       <p className="mt-0.5 flex items-center gap-1.5 text-sm font-medium">
                         <CalendarDays size={14} className="text-muted-foreground" aria-hidden />
@@ -560,26 +562,26 @@ export function ExpensesClient({
                     </div>
                     <div>
                       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Status
+                        {t("exp.status")}
                       </p>
                       <p className="mt-0.5 flex items-center gap-1.5 text-sm font-medium">
-                        {statusMeta(selected.status).variant === "success" ? (
+                        {statusMeta(selected.status, t).variant === "success" ? (
                           <CircleCheck size={14} className="text-muted-foreground" aria-hidden />
                         ) : (
                           <Clock size={14} className="text-muted-foreground" aria-hidden />
                         )}
-                        {statusMeta(selected.status).label}
+                        {statusMeta(selected.status, t).label}
                       </p>
                     </div>
                   </div>
                   <div className="border-t pt-3">
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Vendor / payee
+                      {t("exp.vendorPayee")}
                     </p>
                     <p className="mt-0.5 flex items-start gap-1.5 text-sm">
                       <Store size={14} className="mt-0.5 text-muted-foreground" aria-hidden />
                       <span className="min-w-0 break-words">
-                        {selected.vendor || "No vendor recorded"}
+                        {selected.vendor || t("exp.noVendor")}
                       </span>
                     </p>
                   </div>
@@ -587,13 +589,13 @@ export function ExpensesClient({
               </section>
 
               <section
-                aria-label="Expense description"
+                aria-label={t("exp.descAria")}
                 className="mt-5 rounded-xl border bg-card"
               >
                 <div className="border-b p-4">
-                  <h3 className="text-sm font-semibold">Description</h3>
+                  <h3 className="text-sm font-semibold">{t("exp.description")}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Full description recorded for this expense.
+                    {t("exp.descriptionDesc")}
                   </p>
                 </div>
                 <div className="p-4">
@@ -603,27 +605,27 @@ export function ExpensesClient({
                     </p>
                   ) : (
                     <p className="text-sm italic text-muted-foreground">
-                      No additional description was recorded for this expense.
+                      {t("exp.noDescription")}
                     </p>
                   )}
                 </div>
               </section>
 
               <section
-                aria-label="Expense reference and receipt"
+                aria-label={t("exp.refAria")}
                 className="mt-5 rounded-xl border bg-card"
               >
                 <div className="border-b p-4">
-                  <h3 className="text-sm font-semibold">Reference &amp; receipt</h3>
+                  <h3 className="text-sm font-semibold">{t("exp.referenceReceipt")}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Attached payment reference or receipt document, when available.
+                    {t("exp.referenceDesc")}
                   </p>
                 </div>
                 <div className="p-4">
                   <div className="flex items-start gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
                     <Link2 size={14} className="mt-0.5 shrink-0" aria-hidden />
                     <span>
-                      No payment reference or receipt file is attached to this expense yet.
+                      {t("exp.noReference")}
                     </span>
                   </div>
                 </div>
