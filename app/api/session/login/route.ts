@@ -61,6 +61,18 @@ export async function POST(request: Request) {
   }
   if (!upstream.ok) {
     const data = await upstream.json().catch(() => undefined);
+    if (upstream.status >= 500) {
+      console.error(
+        `[login] Admin API returned ${upstream.status} for /auth/login`,
+        typeof data === "object" && data && "message" in data
+          ? String((data as { message: unknown }).message)
+          : "no response body",
+      );
+      return NextResponse.json(
+        { message: "Sign in is temporarily unavailable. Try again shortly." },
+        { status: 502 },
+      );
+    }
     // A locked-school refusal is a flat body (code TENANT_LOCKED) the login
     // screen reads lock facts from; forward it whole instead of just the
     // message like other errors.
@@ -74,7 +86,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ message }, { status: upstream.status });
   }
 
-  const data = (await upstream.json()) as LoginResponse;
+  const data = await upstream.json().catch(() => null) as LoginResponse | null;
+  if (!data || typeof data !== "object" || typeof data.accessToken !== "string") {
+    console.error("[login] Admin API returned a success status with an unreadable body for /auth/login");
+    return NextResponse.json(
+      { message: "Sign in is temporarily unavailable. Try again shortly." },
+      { status: 502 },
+    );
+  }
   const adminMemberships = (data.memberships ?? []).filter(
     (m) => m.status === "ACTIVE" && m.roles.some((r) => r.slug === "ADMIN"),
   );
